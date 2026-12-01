@@ -28,7 +28,7 @@ import { TRANSACTION } from "../derivation/domainSeparator.js";
 import { createInvocation, createTransaction } from "./build.js";
 import { MlDsa65Signer, verifyMlDsa65 } from "../signers/mlDsa65.js";
 import { pubkeyAccountPreimage } from "../derivation/pubkeyAccount.js";
-import { hashSignedTransaction } from "../derivation/transactionHash.js";
+import { hashTransaction } from "../derivation/transactionHash.js";
 import { pubkeySignatureEnvelopeBytes } from "./size.js";
 import { ed25519Of, mlDsa65Of } from "../testing/signatures.js";
 
@@ -395,14 +395,7 @@ describe("signTransaction pubkey envelope", () => {
 
     // Hedged ML-DSA signs differently each time; the identifier does not move.
     expect(second.signatures).not.toEqual(first.signatures);
-    expect(hashSignedTransaction(second)).toEqual(hashSignedTransaction(first));
-    expect(
-      hashSignedTransaction({
-        ...first,
-        signatures: [],
-        pubkey_claim_key: null,
-      }),
-    ).toEqual(hashSignedTransaction(first));
+    expect(hashTransaction(second.tx)).toEqual(hashTransaction(first.tx));
   });
 
   it("rejects a signer whose key does not hash to the claim", async () => {

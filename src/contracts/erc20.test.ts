@@ -10,7 +10,7 @@ import {
   networkHash,
   CxsWriter,
 } from "@thruputchain/protocol";
-import { hashSignedTransaction } from "../derivation/transactionHash.js";
+import { hashTransaction } from "../derivation/transactionHash.js";
 import { Ed25519Signer } from "../signers/ed25519.js";
 import { createTransaction } from "../transaction/build.js";
 import { signTransaction } from "../transaction/sign.js";
@@ -237,7 +237,7 @@ describe("generated ERC20 contract bindings", () => {
       [{ signer, publicKeyId: 0n }],
       testNetworkHash,
     );
-    const hash = hashSignedTransaction(signed);
+    const hash = hashTransaction(signed.tx);
     expect(hash.length).toBe(32);
   });
 });

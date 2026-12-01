@@ -1,5 +1,5 @@
 import { codec, deserialize } from "@thruputchain/protocol";
-import { hashSignedTransaction } from "../derivation/transactionHash.js";
+import { hashTransaction } from "../derivation/transactionHash.js";
 
 /** Exact signed bytes, their transaction hash, and the signing network. */
 export interface SubmissionEvidence {
@@ -16,8 +16,8 @@ export function createSubmissionEvidence(
   const networkHash = new Uint8Array(network);
   if (networkHash.length !== 32)
     throw new RangeError("networkHash must contain 32 bytes");
-  const transactionHash = hashSignedTransaction(
-    deserialize(signedTransaction, codec.SignedTransaction),
+  const transactionHash = hashTransaction(
+    deserialize(signedTransaction, codec.SignedTransaction).tx,
   );
   return Object.freeze({
     get signedTransaction() {

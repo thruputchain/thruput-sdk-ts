@@ -28,7 +28,7 @@ import {
   derivePubkeyAccountAddress,
   pubkeyAccountPreimage,
 } from "../derivation/pubkeyAccount.js";
-import { hashSignedTransaction } from "../derivation/transactionHash.js";
+import { hashTransaction } from "../derivation/transactionHash.js";
 import { transactionSignaturePreimage } from "./preimage.js";
 import { signTransaction } from "./sign.js";
 import { pubkeySignatureEnvelopeBytes } from "./size.js";
@@ -239,9 +239,7 @@ describe("pubkey_auth vectors", () => {
       );
       const bytes = serialize(signed, codec.SignedTransaction);
       expect(toHex(bytes)).toBe(vector.signed_transaction_xdr);
-      expect(toHex(hashSignedTransaction(signed))).toBe(
-        vector.transaction_hash,
-      );
+      expect(toHex(hashTransaction(signed.tx))).toBe(vector.transaction_hash);
       expect(bytes.length - fromHex(vector.transaction_xdr).length).toBe(
         pubkeySignatureEnvelopeBytes(signed.signatures[0]!.signature.scheme),
       );
@@ -254,9 +252,7 @@ describe("pubkey_auth vectors", () => {
       );
       expect(signed.tx).toEqual(tx);
       expect(signed.pubkey_claim_key).toEqual(signerFor(key).publicKey);
-      expect(toHex(hashSignedTransaction(signed))).toBe(
-        vector.transaction_hash,
-      );
+      expect(toHex(hashTransaction(signed.tx))).toBe(vector.transaction_hash);
     });
   });
 
@@ -273,7 +269,7 @@ describe("pubkey_auth vectors", () => {
         base.signed_transaction_xdr,
       );
       expect(vector.transaction_hash).toBe(base.transaction_hash);
-      expect(toHex(hashSignedTransaction(signed))).toBe(base.transaction_hash);
+      expect(toHex(hashTransaction(signed.tx))).toBe(base.transaction_hash);
 
       const signature = mlDsa65Of(signed.signatures[0]!.signature);
       expect(toHex(signature)).toBe(vector.signature);
@@ -335,9 +331,7 @@ describe("pubkey_auth vectors", () => {
         fromHex(vector.signed_transaction_xdr),
         codec.SignedTransaction,
       );
-      expect(toHex(hashSignedTransaction(signed))).toBe(
-        vector.transaction_hash,
-      );
+      expect(toHex(hashTransaction(signed.tx))).toBe(vector.transaction_hash);
     },
   );
 });

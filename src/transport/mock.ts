@@ -2,7 +2,7 @@ import type { Transport, RpcParams, TransportRequestOptions } from "./types.js";
 import { codec, deserialize } from "@thruputchain/protocol";
 import { toBase58 } from "../encoding.js";
 import { fromHex0x } from "../actions/hex.js";
-import { hashSignedTransaction } from "../derivation/transactionHash.js";
+import { hashTransaction } from "../derivation/transactionHash.js";
 import { rpcError } from "./errors.js";
 
 const methods = [
@@ -160,7 +160,7 @@ export class MockTransport implements Transport {
           fromHex0x(String(params.signedTransaction)),
           codec.SignedTransaction,
         );
-        const hash = toBase58(hashSignedTransaction(signed));
+        const hash = toBase58(hashTransaction(signed.tx));
         if (!this.#transactions.has(hash))
           this.#transactions.set(hash, ++this.#height);
         result = { transactionHash: hash, admission: "accepted" };

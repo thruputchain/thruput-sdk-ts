@@ -6,7 +6,7 @@ import spec from "../../specs/native-openrpc.json";
 import vectors from "../../specs/test-vectors/pubkey_auth.json";
 import { fromHex0x, toHex0x } from "../actions/hex.js";
 import { toBase58 } from "../encoding.js";
-import { hashSignedTransaction } from "../derivation/transactionHash.js";
+import { hashTransaction } from "../derivation/transactionHash.js";
 import { HttpTransport } from "../transport/http.js";
 import {
   ThruputError as ThruputErrorClass,
@@ -24,8 +24,8 @@ const base58 = toBase58(address);
 const signedTransaction = fromHex0x(
   "0x" + vectors.signing[0]!.signed_transaction_xdr,
 );
-const hash = hashSignedTransaction(
-  deserialize(signedTransaction, codec.SignedTransaction),
+const hash = hashTransaction(
+  deserialize(signedTransaction, codec.SignedTransaction).tx,
 );
 const hashText = toBase58(hash);
 const start = { order: "ascending", anchor: { kind: "atBeginning" } } as const;

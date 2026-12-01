@@ -1,5 +1,5 @@
 import { codec, deserialize } from "@thruputchain/protocol";
-import { hashSignedTransaction } from "../derivation/transactionHash.js";
+import { hashTransaction } from "../derivation/transactionHash.js";
 import type { RpcErrorFields } from "../errors/codes.js";
 import { isThruputError, ThruputError } from "../errors/thruputError.js";
 import { decodeErrorData } from "./codec.js";
@@ -74,8 +74,8 @@ function validFunding(data: RpcErrorData): boolean {
       if (
         !data.transactionHash ||
         !equal(
-          hashSignedTransaction(
-            deserialize(data.signedTransaction, codec.SignedTransaction),
+          hashTransaction(
+            deserialize(data.signedTransaction, codec.SignedTransaction).tx,
           ),
           data.transactionHash,
         )
