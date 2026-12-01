@@ -106,10 +106,9 @@ describe("hashTransaction", () => {
     );
   });
 
-  it("matches sha256 of the encoded transaction", () => {
-    const { tx } = makeTestTransaction();
-    expect(toHex(hashTransaction(tx))).toBe(
-      toHex(sha256Hash(sha256(serialize(tx, codec.Transaction)))),
+  it("matches a fixed vector", () => {
+    expect(toHex(hashTransaction(makeTestTransaction().tx))).toBe(
+      "d70bbee9a73e1f779b52334d0325d14892b338721aac6ea1dea610a4358d8a99",
     );
   });
 });
