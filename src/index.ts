@@ -74,7 +74,10 @@ export {
   pubkeyAccountPreimage,
 } from "./derivation/pubkeyAccount.js";
 export { derivePublicKeyHash } from "./derivation/publicKeyHash.js";
-export { hashSignedTransaction } from "./derivation/transactionHash.js";
+export {
+  hashSignedTransaction,
+  hashTransaction,
+} from "./derivation/transactionHash.js";
 export {
   deriveEntrypointID,
   majorVersionFromSemver,

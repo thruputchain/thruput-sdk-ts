@@ -1,6 +1,22 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { codec, serialize, sha256Hash } from "@thruputchain/protocol";
-import type { SHA256Hash, SignedTransaction } from "@thruputchain/protocol";
+import type {
+  SHA256Hash,
+  SignedTransaction,
+  Transaction,
+} from "@thruputchain/protocol";
+
+/**
+ * The network-wide identifier of a transaction, before or after signing:
+ * `sha256(txs(tx))`.
+ *
+ * A wallet can show this hash while the user reviews an unsigned
+ * transaction. Signing does not change it: {@link hashSignedTransaction}
+ * returns the same hash for the signed transaction.
+ */
+export function hashTransaction(tx: Transaction): SHA256Hash {
+  return sha256Hash(sha256(serialize(tx, codec.Transaction)));
+}
 
 /**
  * The transaction's network-wide identifier: `sha256(txs(stx.tx))`.
@@ -17,6 +33,5 @@ import type { SHA256Hash, SignedTransaction } from "@thruputchain/protocol";
  * by; that is what you sign.
  */
 export function hashSignedTransaction(stx: SignedTransaction): SHA256Hash {
-  const bytes = serialize(stx.tx, codec.Transaction);
-  return sha256Hash(sha256(bytes));
+  return hashTransaction(stx.tx);
 }

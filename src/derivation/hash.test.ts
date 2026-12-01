@@ -16,7 +16,7 @@ import {
 import type { SignedTransaction } from "@thruputchain/protocol";
 import { codec, serialize } from "@thruputchain/protocol";
 import { sha256 } from "@noble/hashes/sha2.js";
-import { hashSignedTransaction } from "./transactionHash.js";
+import { hashSignedTransaction, hashTransaction } from "./transactionHash.js";
 import { deriveContractAddress } from "./contractAddress.js";
 import { deriveEntrypointID, majorVersionFromSemver } from "./entrypointId.js";
 
@@ -95,6 +95,22 @@ describe("hashSignedTransaction", () => {
     const hash1 = hashSignedTransaction(stx1);
     const hash2 = hashSignedTransaction(stx2);
     expect(toHex(hash1)).not.toBe(toHex(hash2));
+  });
+});
+
+describe("hashTransaction", () => {
+  it("hashes an unsigned transaction as its signed form does", () => {
+    const stx = makeTestTransaction();
+    expect(toHex(hashTransaction(stx.tx))).toBe(
+      toHex(hashSignedTransaction(stx)),
+    );
+  });
+
+  it("matches sha256 of the encoded transaction", () => {
+    const { tx } = makeTestTransaction();
+    expect(toHex(hashTransaction(tx))).toBe(
+      toHex(sha256Hash(sha256(serialize(tx, codec.Transaction)))),
+    );
   });
 });
 
