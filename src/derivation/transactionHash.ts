@@ -7,13 +7,19 @@ import type {
 } from "@thruputchain/protocol";
 
 /**
- * The network-wide identifier of a transaction, before or after signing:
- * `sha256(txs(tx))`.
+ * The transaction's network-wide identifier: `sha256(txs(tx))`. Look a
+ * transaction up by this hash.
  *
- * A wallet can show this hash while the user reviews an unsigned
- * transaction. It covers neither the signatures nor the network hash, so
- * signing does not change it: {@link hashSignedTransaction} returns the same
- * hash for the signed transaction. It is not what you sign; see
+ * Signing does not change it, so it is the same before and after signing: a
+ * wallet can show it while the user reviews an unsigned transaction, and an
+ * app can pass `signed.tx` after signing. It covers neither the signatures
+ * nor the network hash. Leaving out the signatures keeps the identifier
+ * stable under signature malleability: a third party cannot change the
+ * identity of an in-flight transaction by re-encoding its signatures. It
+ * matches what the chain uses to index transactions.
+ *
+ * It is not what you sign. The signature preimage is a different message,
+ * with a domain separator and the network hash; see
  * {@link transactionSignaturePreimage}.
  */
 export function hashTransaction(tx: Transaction): SHA256Hash {
@@ -21,20 +27,11 @@ export function hashTransaction(tx: Transaction): SHA256Hash {
 }
 
 /**
- * The transaction's network-wide identifier: `sha256(txs(stx.tx))`.
+ * The identifier of a signed transaction, which is the hash of its inner
+ * transaction.
  *
- * The hash covers the {@link https://github.com/thruputchain/thruput-protocol | protocol}
- * `Transaction` only — deliberately not the signatures wrapped around it. That
- * keeps the identifier stable under signature malleability, so a third party
- * cannot change the identity of an in-flight transaction by re-encoding its
- * signatures, and it matches what the chain uses to index transactions.
- *
- * Not to be confused with the signature preimage, which is a different message
- * and does carry a domain separator and the network hash — see
- * {@link transactionSignaturePreimage}. This is what you look a transaction up
- * by; that is what you sign.
- *
- * It is the same value as {@link hashTransaction} of `stx.tx`.
+ * @deprecated Use {@link hashTransaction} with `stx.tx`. It returns the same
+ * hash, and it also works before signing.
  */
 export function hashSignedTransaction(stx: SignedTransaction): SHA256Hash {
   return hashTransaction(stx.tx);

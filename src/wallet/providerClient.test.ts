@@ -20,7 +20,7 @@ import { sha512 } from "@noble/hashes/sha2.js";
 import { createThruputClient } from "../client.js";
 import { toHex0x } from "../actions/hex.js";
 import { hashFromBase58, toBase58 } from "../encoding.js";
-import { hashSignedTransaction } from "../derivation/transactionHash.js";
+import { hashTransaction } from "../derivation/transactionHash.js";
 import { Ed25519Signer } from "../signers/ed25519.js";
 import { signTransaction } from "../transaction/sign.js";
 import { transactionSignaturePreimage } from "../transaction/preimage.js";
@@ -165,7 +165,7 @@ async function setup(
 function wireResult(signed: SignedTransaction): SignTransactionResult {
   return {
     signedTransaction: toHex0x(serialize(signed, codec.SignedTransaction)),
-    hash: toBase58(hashSignedTransaction(signed)),
+    hash: toBase58(hashTransaction(signed.tx)),
   };
 }
 
@@ -986,9 +986,7 @@ describe("external provider wallet", () => {
     });
     expect(
       toBase58(
-        hashSignedTransaction(
-          parseSignedTransactionHex(signed.signedTransaction),
-        ),
+        hashTransaction(parseSignedTransactionHex(signed.signedTransaction).tx),
       ),
     ).toBe(signed.hash);
     // The provider's decoded identifier is usable with the base58 RPC boundary.

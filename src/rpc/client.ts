@@ -1,5 +1,5 @@
 import { codec, deserialize } from "@thruputchain/protocol";
-import { hashSignedTransaction } from "../derivation/transactionHash.js";
+import { hashTransaction } from "../derivation/transactionHash.js";
 import { isThruputError, ThruputError } from "../errors/thruputError.js";
 import { nativeRpcError } from "./errorReader.js";
 import { markLocalError } from "./localError.js";
@@ -173,11 +173,11 @@ export async function createRpcClient(
         let submittedHash: Uint8Array | undefined;
         if (method === "sendTransaction") {
           try {
-            submittedHash = hashSignedTransaction(
+            submittedHash = hashTransaction(
               deserialize(
                 input.signedTransaction as Uint8Array,
                 codec.SignedTransaction,
-              ),
+              ).tx,
             );
           } catch {
             throw rpcRequestInvalid(
@@ -395,8 +395,8 @@ function checkResult(
         funding.rawAmount !== input.rawAmount ||
         !equal(
           funding.transactionHash,
-          hashSignedTransaction(
-            deserialize(funding.signedTransaction, codec.SignedTransaction),
+          hashTransaction(
+            deserialize(funding.signedTransaction, codec.SignedTransaction).tx,
           ),
         )
       )

@@ -3,12 +3,12 @@ import { codec, deserialize } from "@thruputchain/protocol";
 import vectors from "../../specs/test-vectors/pubkey_auth.json";
 import { fromHex0x, toHex0x } from "../actions/hex.js";
 import { toBase58 } from "../encoding.js";
-import { hashSignedTransaction } from "../derivation/transactionHash.js";
+import { hashTransaction } from "../derivation/transactionHash.js";
 import { decodeRpcError } from "./errorReader.js";
 import { UnsupportedRpcValue } from "./codec.js";
 
 const bytes = fromHex0x("0x" + vectors.signing[0]!.signed_transaction_xdr);
-const hash = hashSignedTransaction(deserialize(bytes, codec.SignedTransaction));
+const hash = hashTransaction(deserialize(bytes, codec.SignedTransaction).tx);
 const transactionHash = toBase58(hash);
 const otherHash = toBase58(new Uint8Array(32).fill(2));
 const receipt = {

@@ -55,18 +55,46 @@ function makeTestTransaction(): SignedTransaction {
   };
 }
 
-describe("hashSignedTransaction", () => {
+describe("hashTransaction", () => {
   it("returns a 32-byte SHA256Hash", () => {
-    const stx = makeTestTransaction();
-    const hash = hashSignedTransaction(stx);
-    expect(hash.length).toBe(32);
+    expect(hashTransaction(makeTestTransaction().tx).length).toBe(32);
   });
 
   it("is deterministic", () => {
     const stx = makeTestTransaction();
-    const hash1 = hashSignedTransaction(stx);
-    const hash2 = hashSignedTransaction(stx);
-    expect(toHex(hash1)).toBe(toHex(hash2));
+    expect(toHex(hashTransaction(stx.tx))).toBe(toHex(hashTransaction(stx.tx)));
+  });
+
+  it("matches sha256 of the encoded transaction", () => {
+    const stx = makeTestTransaction();
+    expect(toHex(hashTransaction(stx.tx))).toBe(
+      toHex(sha256Hash(sha256(serialize(stx.tx, codec.Transaction)))),
+    );
+  });
+
+  it("matches a fixed vector", () => {
+    const stx = makeTestTransaction();
+    expect(toHex(hashTransaction(stx.tx))).toBe(
+      "d70bbee9a73e1f779b52334d0325d14892b338721aac6ea1dea610a4358d8a99",
+    );
+  });
+
+  it("changes when transaction content changes", () => {
+    const stx1 = makeTestTransaction();
+    const stx2 = makeTestTransaction();
+    stx2.tx.uniquifier.nonce = 99999n;
+    expect(toHex(hashTransaction(stx1.tx))).not.toBe(
+      toHex(hashTransaction(stx2.tx)),
+    );
+  });
+});
+
+describe("hashSignedTransaction (deprecated)", () => {
+  it("returns hashTransaction of the inner transaction", () => {
+    const stx = makeTestTransaction();
+    expect(toHex(hashSignedTransaction(stx))).toBe(
+      toHex(hashTransaction(stx.tx)),
+    );
   });
 
   // The guard on the bug this replaced: the hash used to cover the whole
@@ -78,38 +106,6 @@ describe("hashSignedTransaction", () => {
     resigned.signatures = [];
     expect(toHex(hashSignedTransaction(stx))).toBe(
       toHex(hashSignedTransaction(resigned)),
-    );
-  });
-
-  it("matches sha256 of the encoded inner transaction", () => {
-    const stx = makeTestTransaction();
-    expect(toHex(hashSignedTransaction(stx))).toBe(
-      toHex(sha256Hash(sha256(serialize(stx.tx, codec.Transaction)))),
-    );
-  });
-
-  it("changes when transaction content changes", () => {
-    const stx1 = makeTestTransaction();
-    const stx2 = makeTestTransaction();
-    stx2.tx.uniquifier.nonce = 99999n;
-    const hash1 = hashSignedTransaction(stx1);
-    const hash2 = hashSignedTransaction(stx2);
-    expect(toHex(hash1)).not.toBe(toHex(hash2));
-  });
-});
-
-describe("hashTransaction", () => {
-  it("hashes an unsigned transaction as its signed form does", () => {
-    const stx = makeTestTransaction();
-    expect(toHex(hashTransaction(stx.tx))).toBe(
-      toHex(hashSignedTransaction(stx)),
-    );
-  });
-
-  it("matches a fixed vector", () => {
-    const stx = makeTestTransaction();
-    expect(toHex(hashTransaction(stx.tx))).toBe(
-      "d70bbee9a73e1f779b52334d0325d14892b338721aac6ea1dea610a4358d8a99",
     );
   });
 });

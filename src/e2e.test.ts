@@ -15,7 +15,7 @@ import {
   networkHash,
 } from "@thruputchain/protocol";
 import { deriveEntrypointID } from "./derivation/entrypointId.js";
-import { hashSignedTransaction } from "./derivation/transactionHash.js";
+import { hashTransaction } from "./derivation/transactionHash.js";
 import {
   contractSpecString,
   ContractTypeKind,
@@ -178,11 +178,11 @@ describe("end-to-end: build, sign, serialize an ERC20 transfer", () => {
 
     // Hash is deterministic, and now covers the inner transaction only, so it
     // no longer moves when the signature bytes do.
-    const txHash = hashSignedTransaction(signed);
+    const txHash = hashTransaction(signed.tx);
     expect(toHex(txHash)).toBe(
       "b7c97dc9323aa4015e0e6068a0f518cbbb94bf82b9794a06adb65761e845aaa1",
     );
-    const txHash2 = hashSignedTransaction(restored);
+    const txHash2 = hashTransaction(restored.tx);
     expect(txHash2).toEqual(txHash);
   });
 });

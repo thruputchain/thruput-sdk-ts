@@ -20,7 +20,7 @@ import {
   pubkeyAccountPreimage,
 } from "../derivation/pubkeyAccount.js";
 import { derivePublicKeyHash } from "../derivation/publicKeyHash.js";
-import { hashSignedTransaction } from "../derivation/transactionHash.js";
+import { hashTransaction } from "../derivation/transactionHash.js";
 import { transactionSignaturePreimage } from "../transaction/preimage.js";
 import { pubkeySignatureEnvelopeBytes } from "../transaction/size.js";
 import {
@@ -493,7 +493,7 @@ export async function verifySignTransactionResult(
     ) {
       throw new Error("Invalid provider transaction signature");
     }
-    if (result.hash !== toBase58(hashSignedTransaction(signed))) {
+    if (result.hash !== toBase58(hashTransaction(signed.tx))) {
       throw new Error("Provider transaction hash mismatch");
     }
     return Object.freeze(result);

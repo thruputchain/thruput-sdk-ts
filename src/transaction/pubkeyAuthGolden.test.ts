@@ -29,7 +29,7 @@ import {
   derivePubkeyAccountAddress,
   pubkeyAccountPreimage,
 } from "../derivation/pubkeyAccount.js";
-import { hashSignedTransaction } from "../derivation/transactionHash.js";
+import { hashTransaction } from "../derivation/transactionHash.js";
 import { MlDsa65Signer } from "../signers/mlDsa65.js";
 import { Ed25519Signer } from "../signers/ed25519.js";
 import type { Signer } from "../signers/types.js";
@@ -181,7 +181,7 @@ describe("golden vectors (pubkey_auth)", () => {
           expect(toHex(serialize(signed, codec.SignedTransaction))).toBe(
             v.signed_transaction_xdr_hex,
           );
-          expect(toHex(hashSignedTransaction(signed))).toBe(
+          expect(toHex(hashTransaction(signed.tx))).toBe(
             v.transaction_hash_hex,
           );
         });
@@ -231,7 +231,7 @@ describe("golden vectors (pubkey_auth)", () => {
           expect(v.signed_transaction_xdr_hex).not.toBe(
             base!.signed_transaction_xdr_hex,
           );
-          expect(toHex(hashSignedTransaction(resigned))).toBe(
+          expect(toHex(hashTransaction(resigned.tx))).toBe(
             base!.transaction_hash_hex,
           );
           expect(v.transaction_hash_hex).toBe(base!.transaction_hash_hex);
