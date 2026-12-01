@@ -107,7 +107,8 @@ describe("hashTransaction", () => {
   });
 
   it("matches a fixed vector", () => {
-    expect(toHex(hashTransaction(makeTestTransaction().tx))).toBe(
+    const stx = makeTestTransaction();
+    expect(toHex(hashTransaction(stx.tx))).toBe(
       "d70bbee9a73e1f779b52334d0325d14892b338721aac6ea1dea610a4358d8a99",
     );
   });

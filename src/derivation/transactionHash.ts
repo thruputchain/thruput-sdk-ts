@@ -11,9 +11,9 @@ import type {
  * `sha256(txs(tx))`.
  *
  * A wallet can show this hash while the user reviews an unsigned
- * transaction. It covers no signatures and no network hash, so signing does
- * not change it: {@link hashSignedTransaction} returns the same hash for the
- * signed transaction. It is not what you sign; see
+ * transaction. It covers neither the signatures nor the network hash, so
+ * signing does not change it: {@link hashSignedTransaction} returns the same
+ * hash for the signed transaction. It is not what you sign; see
  * {@link transactionSignaturePreimage}.
  */
 export function hashTransaction(tx: Transaction): SHA256Hash {
