@@ -82,6 +82,9 @@ export {
   type MintPayload,
   type MintedToken,
   type ReturnedToken,
+  type ReturnedTokenFor,
+  type TokenReference,
+  type WithGrants,
 } from "./authorization.js";
 export * from "./spec.js";
 export {

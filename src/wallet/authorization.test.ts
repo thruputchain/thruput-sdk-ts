@@ -16,10 +16,17 @@ import {
   mintTokenFromNode,
   returnedToken,
   signedToken,
+  type AuthorizedCallArgs,
+  type ContractMethod,
   type ContractType,
+  type FixedArray,
   type SignedToken,
 } from "../contract/index.js";
-import { ERC20Permit } from "../contracts/erc20_permit.js";
+import {
+  ERC20Permit,
+  thruput_erc20_permit_if,
+} from "../contracts/erc20_permit.js";
+import type { recursive_type } from "../contracts/recursive_type.js";
 import { SignedOp } from "../contracts/signed_op.js";
 import { fixedBytes } from "@thruputchain/xdr";
 import {
@@ -87,11 +94,15 @@ function spend(grant: ReturnType<typeof returnedToken>) {
 describe("wallet call authorization", () => {
   it("encodes nested grants and forwards argument positions in ABI order", () => {
     const consumer = target.slice() as typeof target;
-    const args = {
-      b: mintToken(target, 6n),
-      a: mintToken(consumer, [7n, mintToken(account, 9n)] as const),
-    };
-    const call = method.call({ address: target, gasLimit, args });
+    // Keys out of ABI order: the grants follow the ABI, not the object.
+    const call = method.call({
+      address: target,
+      gasLimit,
+      args: {
+        b: mintToken(target, 6n),
+        a: mintToken(consumer, [7n, mintToken(account, 9n)]),
+      },
+    });
     consumer.fill(8);
     expect(call.invocation.calldata).toEqual(
       method.invocation(target, gasLimit, {
@@ -194,12 +205,13 @@ describe("wallet call authorization", () => {
   });
 
   it("mints one grant for each position that holds a descriptor", () => {
-    const grant = mintToken(target, 6n);
+    // Built before the call, so it names its payload type.
+    const grant = mintToken<bigint>(target, 6n);
     const first = method.call({
       address: target,
       gasLimit,
       args: {
-        a: mintToken(target, [7n, mintToken(account, 9n)] as const),
+        a: mintToken(target, [7n, mintToken(account, 9n)]),
         b: grant,
       },
     });
@@ -207,7 +219,7 @@ describe("wallet call authorization", () => {
       address: target,
       gasLimit,
       args: {
-        a: mintToken(target, [8n, mintToken(account, 9n)] as const),
+        a: mintToken(target, [8n, mintToken(account, 9n)]),
         b: grant,
       },
     });
@@ -361,3 +373,99 @@ describe("wallet call authorization", () => {
     expect(() => build([nested(5)])).not.toThrow();
   });
 });
+
+type PermitGrant = thruput_erc20_permit_if.v0_1.PermitGrant;
+type Request =
+  | { case: "Pay"; value: [bigint] }
+  | { case: "Note"; value: [string] };
+
+// Methods that exist only for the type checks below.
+declare const issuePermit: ContractMethod<
+  void,
+  SignedToken<PermitGrant>,
+  never
+>;
+declare const consumeRequest: ContractMethod<
+  { grant: SignedToken<Request> },
+  void,
+  never
+>;
+declare const consumeOpaque: ContractMethod<
+  { grant: SignedToken },
+  void,
+  never
+>;
+
+/**
+ * Compile-time checks: `npm run typecheck` fails if one breaks. The function
+ * never runs, because the methods above are type declarations only.
+ */
+export function authorizationTypeChecks() {
+  const options = { address: target, gasLimit };
+  const permit = issuePermit.call(options);
+  const spend = (
+    grant: AuthorizedCallArgs<{ grant: SignedToken<PermitGrant> }>["grant"],
+  ) =>
+    ERC20Permit.v0_1.transferFromSigned.call({
+      ...options,
+      args: { grant, receiver: target, amount: 1n },
+    });
+
+  // A returned token of a known type fits only that exact type.
+  spend(returnedToken(permit));
+  ERC20Permit.v0_1.deleteAllowanceSigned.call({
+    ...options,
+    // @ts-expect-error A PermitGrant token is not a DeleteAllowanceGrant.
+    args: { grant: returnedToken(permit) },
+  });
+  // Unchecked references fit any position: an opaque producer, or an index.
+  const issued = SignedOp.v0_1.executeSignedOp.call({
+    ...options,
+    args: {
+      op: { block_expiry_height: 1n, nonce: 1n, body: new Uint8Array() },
+      signature: fixedBytes(new Uint8Array(64), 64),
+    },
+  });
+  spend(returnedToken(issued));
+  spend(returnedToken(permit, 0));
+  // An opaque position accepts any returned token.
+  consumeOpaque.call({ ...options, args: { grant: returnedToken(permit) } });
+
+  // A minted payload is checked against the argument's type.
+  spend(mintToken(target, { spender: target, amount: 1n }));
+  ERC20Permit.v0_1.deleteAllowanceSigned.call({
+    ...options,
+    // @ts-expect-error `amount` is not part of a DeleteAllowanceGrant.
+    args: { grant: mintToken(target, { spender: target, amount: 1n }) },
+  });
+  consumeRequest.call({
+    ...options,
+    args: { grant: mintToken(target, { case: "Note", value: ["hi"] }) },
+  });
+  // A grant built before the call names its payload type.
+  const named = mintToken<PermitGrant>(target, { spender: target, amount: 1n });
+  spend(named);
+  const unnamed = mintToken(target, { spender: target, amount: 1n });
+  // @ts-expect-error Without a position or a type, the payload is unknown.
+  spend(unnamed);
+
+  // Arrays keep their kind, with or without tokens.
+  const fixed = (
+    args: AuthorizedCallArgs<{ values: FixedArray<bigint, 2> }>,
+  ) => {
+    const length: 2 = args.values.length;
+    return [length, args.values.map((value) => value + 1n)];
+  };
+  const fixedTokens = (
+    args: AuthorizedCallArgs<FixedArray<SignedToken<bigint>, 2>>,
+  ): 2 => args.length;
+  const tuple = (
+    args: AuthorizedCallArgs<readonly [bigint, SignedToken<bigint>]>,
+  ): bigint => args[0];
+  const vector = (args: AuthorizedCallArgs<bigint[]>): bigint[] => args;
+  // A recursive spec type still maps.
+  const tree = (
+    args: AuthorizedCallArgs<recursive_type.v0_4.implementation.Tree>,
+  ) => args.left?.right;
+  return [fixed, fixedTokens, tuple, vector, tree];
+}

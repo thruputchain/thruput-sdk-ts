@@ -803,6 +803,15 @@ payload, provide a protocol node with `mintTokenFromNode`. For methods with
 multiple or dynamic token outputs, use `returnedToken(call, index)` with the
 position in the runtime's returned token list.
 
+TypeScript checks a `mintToken` payload against the argument's payload type,
+so an extra or missing field is an error. Write the descriptor in the call's
+arguments, or name the type when you build it first:
+`mintToken<PermitGrant>(token, { spender, amount })`. A returned token whose
+producer declares a payload type fits only an argument of exactly that type,
+because the producer has already encoded the payload. A producer that returns
+an opaque token, such as `SignedOp`, and the `returnedToken(call, index)` form
+are not checked; the consumer checks the token on chain.
+
 For raw invocations, supply `authorization: { mints, tokens }` to
 `prepareExecution` or `executeAndWait`. In a raw batch,
 `createDefaultWalletBatchInvocation` and the provider's

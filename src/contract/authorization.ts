@@ -5,7 +5,7 @@ import {
   type AuthTokenNode,
   type ContractAddress,
 } from "@thruputchain/protocol";
-import type { XdrCodec } from "@thruputchain/xdr";
+import type { FixedArray, XdrCodec } from "@thruputchain/xdr";
 import type { ContractCall } from "./method.js";
 import { SignedTokenWriter, type SignedToken } from "./signedToken.js";
 
@@ -24,12 +24,22 @@ export interface EncodedMintedToken {
 
 declare const returnedTokenPayload: unique symbol;
 
-/** A reference to one token output of an earlier call in this batch. */
-export interface ReturnedToken<T = never> {
+/** A token output of an earlier call in this batch: the call and the output's position. */
+export interface TokenReference {
   readonly kind: "returnedToken";
   readonly call: ContractCall;
   readonly index: number;
-  readonly [returnedTokenPayload]?: T;
+}
+
+/**
+ * A {@link TokenReference} whose payload type is known to be `T`. It fits only
+ * a `SignedToken<T>` argument of exactly that type, because the producer has
+ * already encoded the payload. `ReturnedToken<never>` is unchecked: it fits any
+ * SignedToken argument.
+ */
+export interface ReturnedToken<T = never> extends TokenReference {
+  /** Type only, never set. The function type makes `T` an exact match. */
+  readonly [returnedTokenPayload]?: (payload: T) => T;
 }
 
 /**
@@ -40,34 +50,64 @@ export type MintDescriptor<P> = unknown extends P
   ? EncodedMintedToken
   : MintedToken<MintPayload<P>> | EncodedMintedToken;
 
+/**
+ * The returned tokens a `SignedToken<P>` position accepts: one of payload type
+ * `P` exactly, or an unchecked one. A position whose spec declares no payload
+ * type accepts any returned token.
+ */
+export type ReturnedTokenFor<P> = unknown extends P
+  ? TokenReference
+  : ReturnedToken<P> | ReturnedToken;
+
 /** A payload value with grant descriptors in its nested SignedToken fields. */
-export type MintPayload<T> =
-  T extends SignedToken<infer P>
-    ? MintDescriptor<P>
-    : T extends Uint8Array
-      ? T
-      : T extends object
-        ? { [K in keyof T]: MintPayload<T[K]> }
-        : T;
+export type MintPayload<T> = WithGrants<T, "mint">;
 
 /** Method call arguments with grant descriptors in the ABI's SignedToken positions. */
-export type AuthorizedCallArgs<T> =
+export type AuthorizedCallArgs<T> = WithGrants<T, "call">;
+
+/**
+ * `T` with each SignedToken position replaced by the descriptors it accepts.
+ * A grant payload (`"mint"`) accepts only mint descriptors. Arrays keep their
+ * kind: a tuple its positions, a fixed array its length.
+ */
+export type WithGrants<T, Mode extends "call" | "mint"> =
   T extends SignedToken<infer P>
-    ? MintDescriptor<P> | ReturnedToken<P>
-    : T extends Uint8Array
+    ? Mode extends "call"
+      ? MintDescriptor<P> | ReturnedTokenFor<P>
+      : MintDescriptor<P>
+    : T extends
+          | Uint8Array
+          | string
+          | number
+          | bigint
+          | boolean
+          | null
+          | undefined
       ? T
-      : T extends object
-        ? { [K in keyof T]: AuthorizedCallArgs<T[K]> }
-        : T;
+      : T extends readonly [] | readonly [unknown, ...unknown[]]
+        ? { [K in keyof T]: WithGrants<T[K], Mode> }
+        : T extends FixedArray<infer E, infer N>
+          ? number extends N
+            ? T extends unknown[]
+              ? WithGrants<E, Mode>[]
+              : readonly WithGrants<E, Mode>[]
+            : FixedArray<WithGrants<E, Mode>, N>
+          : T extends object
+            ? { [K in keyof T]: WithGrants<T[K], Mode> }
+            : T;
 
 /**
  * Specify the consumer and payload of a grant, including any nested grants.
  * Each SignedToken position that holds this descriptor mints its own grant.
  * The consumer must check the minter: for a wallet grant, the wallet account.
+ *
+ * The payload is checked against the argument's payload type, so write the
+ * descriptor in the argument, or name the type:
+ * `mintToken<PermitGrant>(token, { spender, amount })`.
  */
 export function mintToken<T>(
   consumer: ContractAddress,
-  payload: T,
+  payload: NoInfer<T>,
 ): MintedToken<T> {
   return { kind: "mintedToken", consumer, payload };
 }
@@ -91,10 +131,7 @@ export function returnedToken<T>(
  * a position past the call's returned tokens.
  */
 export function returnedToken(call: ContractCall, index: number): ReturnedToken;
-export function returnedToken(
-  call: ContractCall,
-  index = 0,
-): ReturnedToken<unknown> {
+export function returnedToken(call: ContractCall, index = 0): TokenReference {
   if (!Number.isSafeInteger(index) || index < 0 || index > 0xffff_ffff) {
     throw new RangeError("Invalid returned token position");
   }
@@ -105,7 +142,7 @@ export function returnedToken(
  * Authorization recorded for one ABI token position of a constructed call: the
  * encoded grant the wallet mints, or a reference to an earlier call's token.
  */
-export type ContractCallToken = EncodedMintedToken | ReturnedToken<unknown>;
+export type ContractCallToken = EncodedMintedToken | TokenReference;
 
 /** @internal */
 export function callAuthorizationWriter(
@@ -113,7 +150,7 @@ export function callAuthorizationWriter(
 ): SignedTokenWriter {
   return new SignedTokenWriter((value, codec) => {
     if (tokenKind(value) === "returnedToken") {
-      const ref = value as ReturnedToken<unknown>;
+      const ref = value as TokenReference;
       tokens.push(returnedToken(ref.call, ref.index));
     } else {
       const node = encodeGrant(mintDescriptor(value), codec);
