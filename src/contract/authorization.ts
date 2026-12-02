@@ -33,10 +33,18 @@ export interface ReturnedToken<T = never> {
   readonly [returnedTokenPayload]?: T;
 }
 
+/**
+ * The mint descriptors a `SignedToken<P>` position accepts. A position whose
+ * spec declares no payload type (`P` is `unknown`) accepts only an encoded node.
+ */
+export type MintDescriptor<P> = unknown extends P
+  ? EncodedMintedToken
+  : MintedToken<MintPayload<P>> | EncodedMintedToken;
+
 /** A payload value with grant descriptors in its nested SignedToken fields. */
 export type MintPayload<T> =
   T extends SignedToken<infer P>
-    ? MintedToken<MintPayload<P>> | EncodedMintedToken
+    ? MintDescriptor<P>
     : T extends Uint8Array
       ? T
       : T extends object
@@ -46,14 +54,17 @@ export type MintPayload<T> =
 /** Method call arguments with grant descriptors in the ABI's SignedToken positions. */
 export type AuthorizedCallArgs<T> =
   T extends SignedToken<infer P>
-    ? MintedToken<MintPayload<P>> | EncodedMintedToken | ReturnedToken<P>
+    ? MintDescriptor<P> | ReturnedToken<P>
     : T extends Uint8Array
       ? T
       : T extends object
         ? { [K in keyof T]: AuthorizedCallArgs<T[K]> }
         : T;
 
-/** Specify the consumer and payload of a grant, including any nested grants. */
+/**
+ * Specify the consumer and payload of a grant, including any nested grants.
+ * Each SignedToken position that holds this descriptor mints its own grant.
+ */
 export function mintToken<T>(
   consumer: ContractAddress,
   payload: T,
@@ -82,14 +93,11 @@ export function returnedToken(
   return Object.freeze({ kind: "returnedToken", call, index });
 }
 
-/** Authorization recorded for one ABI token position of a constructed call. */
-export type ContractCallToken =
-  | ReturnedToken<unknown>
-  | {
-      readonly kind: "mint";
-      readonly grant: MintedToken<unknown> | EncodedMintedToken;
-      readonly node: AuthTokenNode;
-    };
+/**
+ * Authorization recorded for one ABI token position of a constructed call: the
+ * encoded grant the wallet mints, or a reference to an earlier call's token.
+ */
+export type ContractCallToken = EncodedMintedToken | ReturnedToken<unknown>;
 
 /** @internal */
 export function callAuthorizationWriter(
@@ -100,8 +108,8 @@ export function callAuthorizationWriter(
       const ref = value as ReturnedToken<unknown>;
       tokens.push(returnedToken(ref.call, ref.index));
     } else {
-      const grant = mintDescriptor(value);
-      tokens.push({ kind: "mint", grant, node: encodeGrant(grant, codec, 1) });
+      const node = encodeGrant(mintDescriptor(value), codec, 1);
+      tokens.push({ kind: "encodedMintedToken", node });
     }
   });
 }

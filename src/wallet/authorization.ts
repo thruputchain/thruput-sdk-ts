@@ -1,9 +1,6 @@
 import { codec, serialize, type AuthTokenNode } from "@thruputchain/protocol";
 import { snapshotAuthTokenNode } from "../contract/authorization.js";
-import {
-  callTokenOutputCounts,
-  type ContractCall,
-} from "../contract/method.js";
+import type { ContractCall } from "../contract/method.js";
 import type { DefaultWallet } from "../contracts/default_wallet.js";
 
 /** A runtime wallet reference used by the low-level execution request. */
@@ -36,13 +33,9 @@ export function compileCallAuthorization(
     else positions.set(call, index);
   }
   const mints: AuthTokenNode[] = [];
-  const minted = new Set<object>();
   const tokens = calls.map((call, index) =>
     (call.authorization ?? []).map((token): WalletTokenRef => {
-      if (token.kind === "mint") {
-        if (minted.has(token.grant))
-          throw new Error("A wallet mint may only be forwarded once");
-        minted.add(token.grant);
+      if (token.kind === "encodedMintedToken") {
         mints.push(token.node);
         return { case: "Minted", value: [BigInt(mints.length - 1)] };
       }
@@ -50,11 +43,6 @@ export function compileCallAuthorization(
       if (source === undefined || source < 0 || source >= index)
         throw new Error(
           "A returned token must name one earlier call in the batch",
-        );
-      const count = callTokenOutputCounts.get(token.call);
-      if (count !== undefined && token.index >= count)
-        throw new RangeError(
-          "The earlier call has no token output at that position",
         );
       return {
         case: "Returned",

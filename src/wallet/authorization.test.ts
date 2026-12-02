@@ -13,6 +13,7 @@ import {
   createContractCodecContext,
   defineContractMethod,
   mintToken,
+  mintTokenFromNode,
   returnedToken,
   signedToken,
   type ContractType,
@@ -152,9 +153,6 @@ describe("wallet call authorization", () => {
     expect(() =>
       compileCallAuthorization([producer, producer, redeem]),
     ).toThrow("earlier call");
-    expect(() =>
-      compileCallAuthorization([producer, spend(returnedToken(producer, 1))]),
-    ).toThrow("no token output");
     const authorization = compileCallAuthorization([producer, redeem, redeem])!;
     expect(() =>
       createDefaultWalletBatchInvocation(account, {
@@ -167,6 +165,88 @@ describe("wallet call authorization", () => {
         authorization,
       }),
     ).toThrow("only be forwarded once");
+  });
+
+  it("mints one grant for each position that holds a descriptor", () => {
+    const grant = mintToken(target, 6n);
+    const first = method.call({
+      address: target,
+      gasLimit,
+      args: {
+        a: mintToken(target, [7n, mintToken(account, 9n)] as const),
+        b: grant,
+      },
+    });
+    const second = method.call({
+      address: target,
+      gasLimit,
+      args: {
+        a: mintToken(target, [8n, mintToken(account, 9n)] as const),
+        b: grant,
+      },
+    });
+    expect(compileCallAuthorization([first, second])).toMatchObject({
+      mints: [
+        { payload: Uint8Array.of(7) },
+        { payload: Uint8Array.of(6) },
+        { payload: Uint8Array.of(8) },
+        { payload: Uint8Array.of(6) },
+      ],
+      tokens: [
+        [
+          { case: "Minted", value: [0n] },
+          { case: "Minted", value: [1n] },
+        ],
+        [
+          { case: "Minted", value: [2n] },
+          { case: "Minted", value: [3n] },
+        ],
+      ],
+    });
+  });
+
+  it("accepts only an encoded node where the spec declares no payload type", () => {
+    const opaque = defineContractMethod<{ grant: SignedToken }, void, never>({
+      entrypoint: contractEntrypointID(new Uint8Array(8)),
+      args: [
+        {
+          abiName: "grant",
+          publicName: "grant",
+          type: {
+            v: ContractTypeKind.SignedToken,
+            signed_token_preimage: { preimage_type: null },
+          },
+        },
+      ],
+      returnType: { v: ContractTypeKind.Void },
+      throws: [],
+      codecs: createContractCodecContext([]),
+    });
+    expect(() =>
+      opaque.call({
+        address: target,
+        gasLimit,
+        // @ts-expect-error An opaque payload has no type to encode.
+        args: { grant: mintToken(target, 1n) },
+      }),
+    ).toThrow("mintTokenFromNode");
+    const node: AuthTokenNode = {
+      consumer_address: target,
+      payload: authTokenPayload(Uint8Array.of(5)),
+      child_nodes: [],
+    };
+    const call = opaque.call({
+      address: target,
+      gasLimit,
+      args: { grant: mintTokenFromNode(node) },
+    });
+    node.payload.fill(0);
+    expect(call.authorization).toEqual([
+      {
+        kind: "encodedMintedToken",
+        node: { ...node, payload: Uint8Array.of(5) },
+      },
+    ]);
   });
 
   it("rejects bad mint indices, future references, unsupported adapters and oversized trees", () => {

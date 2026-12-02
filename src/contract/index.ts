@@ -78,6 +78,7 @@ export {
   type AuthorizedCallArgs,
   type ContractCallToken,
   type EncodedMintedToken,
+  type MintDescriptor,
   type MintPayload,
   type MintedToken,
   type ReturnedToken,

@@ -289,9 +289,6 @@ export interface ContractCall<TResult = unknown, TException = unknown> {
   >;
 }
 
-/** @internal Statically known token counts for direct token and void returns. */
-export const callTokenOutputCounts = new WeakMap<ContractCall, number>();
-
 /** Complete generated method API. */
 export interface ContractMethod<TArgs, TResult, TDeclaredException> {
   /**
@@ -501,7 +498,7 @@ export function defineContractMethodWithExceptions<
         );
       }
       const authorization: ContractCallToken[] = [];
-      const call: ContractCall<TResult, TDeclaredException> = {
+      return {
         invocation: {
           invoked_address: contractAddress(new Uint8Array(options.address)),
           entrypoint: copyEntrypoint(entrypoint),
@@ -514,11 +511,6 @@ export function defineContractMethodWithExceptions<
         method,
         ...(authorization.length > 0 && { authorization }),
       };
-      if (definition.returnType.v === ContractTypeKind.SignedToken)
-        callTokenOutputCounts.set(call, 1);
-      if (definition.returnType.v === ContractTypeKind.Void)
-        callTokenOutputCounts.set(call, 0);
-      return call;
     },
     get entrypoint() {
       return copyEntrypoint(entrypoint);

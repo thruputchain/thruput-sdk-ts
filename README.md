@@ -797,7 +797,8 @@ typed calls to `executeCallsAndWait` so it receives their authorization. The wal
 mints the actual capabilities during execution, and child receipts decode
 token positions as zero-byte `signedToken()` placeholders. To mint a nested
 grant, put another `mintToken` descriptor in each signed-token field of the
-parent payload. Supply every consumer and payload explicitly. For an opaque
+parent payload. Supply every consumer and payload explicitly. Each argument
+that holds a `mintToken` descriptor mints its own grant. For an opaque
 payload, provide a protocol node with `mintTokenFromNode`. For methods with
 multiple or dynamic token outputs, use `returnedToken(call, index)` with the
 position in the runtime's returned token list.
