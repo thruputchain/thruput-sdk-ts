@@ -22,7 +22,10 @@ import {
 import { ERC20Permit } from "../contracts/erc20_permit.js";
 import { SignedOp } from "../contracts/signed_op.js";
 import { fixedBytes } from "@thruputchain/xdr";
-import { compileCallAuthorization } from "./authorization.js";
+import {
+  compileCallAuthorization,
+  type WalletTokenRef,
+} from "./authorization.js";
 import {
   createDefaultWalletBatchInvocation,
   devWalletAdapter,
@@ -310,5 +313,65 @@ describe("wallet call authorization", () => {
         authorization: { mints: [], tokens: [] },
       }),
     ).toThrow("does not support token authorization");
+  });
+
+  it("accepts each limit and rejects one past it", () => {
+    const invocation = issue().invocation;
+    const leaf = (): AuthTokenNode => ({
+      consumer_address: target,
+      payload: authTokenPayload(new Uint8Array()),
+      child_nodes: [],
+    });
+    const nested = (depth: number): AuthTokenNode =>
+      depth === 1 ? leaf() : { ...leaf(), child_nodes: [nested(depth - 1)] };
+    const wide = (children: number): AuthTokenNode => ({
+      ...leaf(),
+      child_nodes: Array.from({ length: children }, leaf),
+    });
+    const build = (
+      mints: AuthTokenNode[],
+      tokens: WalletTokenRef[][] = [[], []],
+    ) =>
+      createDefaultWalletBatchInvocation(account, {
+        invocations: [invocation, invocation],
+        gasLimit,
+        authorization: { mints, tokens },
+      });
+    // Distinct outputs of the first call, so a list can exceed the mint limit.
+    const returned = (count: number): WalletTokenRef[] =>
+      Array.from({ length: count }, (_, index) => ({
+        case: "Returned",
+        value: { call: 0n, index: BigInt(index) },
+      }));
+    const cases: [string, () => unknown, () => unknown, string][] = [
+      [
+        "mints",
+        () => build(Array.from({ length: 16 }, leaf)),
+        () => build(Array.from({ length: 17 }, leaf)),
+        "at most 16 mints",
+      ],
+      [
+        "tokens per call",
+        () => build([], [[], returned(64)]),
+        () => build([], [[], returned(65)]),
+        "at most 64 tokens per call",
+      ],
+      [
+        "children",
+        () => build([wide(4)]),
+        () => build([wide(5)]),
+        "at most 4 children",
+      ],
+      [
+        "depth",
+        () => build([nested(4)]),
+        () => build([nested(5)]),
+        "at most 4 levels deep",
+      ],
+    ];
+    for (const [limit, largest, tooLarge, message] of cases) {
+      expect(largest, limit).not.toThrow();
+      expect(tooLarge, limit).toThrow(message);
+    }
   });
 });
