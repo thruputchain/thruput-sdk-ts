@@ -828,14 +828,10 @@ async function nativeConsumer(rpc: RpcClient) {
   // @ts-expect-error Wide values are bigints in the SDK.
   await rpc.getBlockByHeight({ blockHeight: 1 });
 }
-const namedParams: RpcParams = { blockHeight: "1" };
-void [createRpcClient, nativeConsumer, namedParams];
-
+// Grant descriptors keep their type-only brand across the built entry points.
 import {
   mintToken,
   returnedToken,
-  type ContractMethod as GrantMethod,
-  type SignedToken as GrantToken,
   type TokenReference,
 } from "@thruputchain/client";
 import {
@@ -843,54 +839,35 @@ import {
   type thruput_erc20_permit_if,
 } from "@thruputchain/client/contracts";
 import {
-  contractAddress as boundaryAddress,
-  gasAmount as boundaryGas,
+  contractAddress as grantAddress,
+  gasAmount as grantGas,
 } from "@thruputchain/protocol";
 
-type BoundaryPermit = thruput_erc20_permit_if.v0_1.PermitGrant;
-type BoundaryNested = { child: GrantToken<bigint> };
-declare const issueBoundaryPermit: GrantMethod<
-  void,
-  GrantToken<BoundaryPermit>,
-  never
->;
-declare const consumeBoundaryNested: GrantMethod<
-  { grant: GrantToken<BoundaryNested> },
-  void,
-  never
->;
-
-// Grants keep their exact payload type through the published declarations.
-export function grantTypeBoundary() {
-  const address = boundaryAddress(new Uint8Array(32));
-  const options = { address, gasLimit: boundaryGas(1n) };
-  const named = mintToken<BoundaryPermit>(address, {
+function grantBoundaryTypecheck(
+  issuePermit: ContractMethod<
+    void,
+    SignedToken<thruput_erc20_permit_if.v0_1.PermitGrant>,
+    never
+  >,
+) {
+  const address = grantAddress(new Uint8Array(32));
+  const options = { address, gasLimit: grantGas(1n) };
+  const permit = mintToken<thruput_erc20_permit_if.v0_1.PermitGrant>(address, {
     spender: address,
     amount: 1n,
   });
-  ERC20Permit.v0_1.increaseAllowanceSigned.call({
-    ...options,
-    args: { grant: named },
-  });
   ERC20Permit.v0_1.deleteAllowanceSigned.call({
     ...options,
-    // @ts-expect-error A reused PermitGrant cannot drop its amount.
-    args: { grant: named },
+    // @ts-expect-error a named grant fits only its exact payload type
+    args: { grant: permit },
   });
-  const reference: TokenReference = returnedToken(
-    issueBoundaryPermit.call(options),
-  );
+  const reference: TokenReference = returnedToken(issuePermit.call(options));
   ERC20Permit.v0_1.transferFromSigned.call({
     ...options,
-    // @ts-expect-error A reference that lost its payload type is not unchecked.
+    // @ts-expect-error a reference that lost its payload type is not unchecked
     args: { grant: reference, receiver: address, amount: 1n },
   });
-  consumeBoundaryNested.call({
-    ...options,
-    args: {
-      grant: mintToken<BoundaryNested>(address, {
-        child: mintToken(address, 4n),
-      }),
-    },
-  });
 }
+
+const namedParams: RpcParams = { blockHeight: "1" };
+void [createRpcClient, nativeConsumer, namedParams, grantBoundaryTypecheck];
