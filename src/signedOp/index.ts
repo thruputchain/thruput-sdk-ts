@@ -13,11 +13,10 @@
  * interface, and {@link thruput_signed_op_if} holds the types and error
  * values its crate declares (`thruput_signed_op_if.v0_1.error.SignedOpError`).
  * `SignedOp.v0_1.executeSignedOp` verifies an operation, consumes its pair, and
- * mints the one auth token the operation authorizes. Tokens never travel in
- * return data, so a client decodes it as a `SignedToken` placeholder; it is
- * the calling contract that consumes it on chain. Most applications submit an
- * operation through the entrypoint of the contract that does so, passing the
- * {@link SignedOperation} that {@link defineSignedOperation} produces.
+ * mints the one auth token the operation authorizes. Tokens travel out of band
+ * within the transaction, and the decoded result is a `SignedToken` placeholder.
+ * Compose the verifier call and a consumer call through DefaultWallet with
+ * `returnedToken(verifierCall)` in the consumer's token argument.
  *
  * The bytes signed are defined by the Rust `thruput-domain-separator`
  * crate's `SignedOp` and verified by the `thruput-signed-op` component.

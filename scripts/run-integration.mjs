@@ -331,6 +331,7 @@ async function main() {
         ? [join(repo, "tests/integration/block-queries.test.mjs")]
         : [
             join(repo, "tests/integration/live-node.test.mjs"),
+            join(repo, "tests/integration/authorization.test.mjs"),
             join(repo, "tests/integration/local-funding.test.mjs"),
           ]),
     ],

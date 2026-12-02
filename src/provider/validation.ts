@@ -56,11 +56,14 @@ export const MAX_DEFAULT_WALLET_CALLS = 16;
 /** Validate scoped DefaultWallet capabilities. Does not establish authorization. */
 export function parseWalletCapabilities(value: unknown): WalletCapabilities {
   const data = record(value);
-  fields(data, ["account", "networkHash", "atomicBatch"]);
+  fields(data, ["account", "networkHash", "atomicBatch", "tokenAuthorization"]);
   const account = parseWalletIdentifier(data.account);
   const networkHash = parseWalletNetworkHash(data.networkHash);
+  const tokenAuthorization = data.tokenAuthorization;
+  if (typeof tokenAuthorization !== "boolean")
+    invalid("Invalid DefaultWallet token authorization support");
   if (data.atomicBatch === null)
-    return { account, networkHash, atomicBatch: null };
+    return { account, networkHash, atomicBatch: null, tokenAuthorization };
   const batch = record(data.atomicBatch);
   fields(batch, ["maxCalls"]);
   const maxCalls = batch.maxCalls;
@@ -71,7 +74,12 @@ export function parseWalletCapabilities(value: unknown): WalletCapabilities {
     maxCalls > MAX_DEFAULT_WALLET_CALLS
   )
     invalid("Invalid DefaultWallet batch call limit");
-  return { account, networkHash, atomicBatch: { maxCalls } };
+  return {
+    account,
+    networkHash,
+    atomicBatch: { maxCalls },
+    tokenAuthorization,
+  };
 }
 
 function invalid(message: string): never {

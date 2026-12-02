@@ -71,6 +71,17 @@ export {
   type FixedBytes,
 } from "@thruputchain/xdr";
 export { isSignedToken, signedToken, type SignedToken } from "./signedToken.js";
+export {
+  mintToken,
+  mintTokenFromNode,
+  returnedToken,
+  type AuthorizedCallArgs,
+  type ContractCallToken,
+  type EncodedMintedToken,
+  type MintPayload,
+  type MintedToken,
+  type ReturnedToken,
+} from "./authorization.js";
 export * from "./spec.js";
 export {
   getContract,

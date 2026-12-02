@@ -69,10 +69,12 @@ import {
   createDefaultWalletBatchInvocation,
   type WalletBatchExecutionRequest,
 } from "./invocationAdapter.js";
+import { compileCallAuthorization } from "./authorization.js";
+import { hasDefaultWalletAuthorization } from "../actions/public/decodeWalletRequests.js";
 
 /** Root options and ordered calls for atomic provider-wallet execution. */
 export type PrepareBatchExecutionRequest = WalletBatchExecutionRequest &
-  Omit<PrepareExecutionRequest, "invocation">;
+  Omit<PrepareExecutionRequest, "invocation" | "authorization">;
 
 /** Exact signed evidence available before broadcasting. Persist on the original network. */
 export interface PendingWalletTransaction extends SignTransactionResult {
@@ -423,6 +425,7 @@ export function createProviderWalletClient(
         account: account.address,
         networkHash,
         atomicBatch: null,
+        tokenAuthorization: false,
       });
     }
     let value: unknown;
@@ -433,7 +436,12 @@ export function createProviderWalletClient(
       });
     } catch (error) {
       if (!isThruputError(error, "walletMethodUnsupported")) throw error;
-      value = { account: account.address, networkHash, atomicBatch: null };
+      value = {
+        account: account.address,
+        networkHash,
+        atomicBatch: null,
+        tokenAuthorization: false,
+      };
     }
     assertActive();
     let capabilities: WalletCapabilities;
@@ -559,9 +567,19 @@ export function createProviderWalletClient(
   ): Promise<SignTransactionResult> {
     return run(async () => {
       const transaction = toHex0x(serialize(input, codec.Transaction));
-      assertWalletTransaction(parseTransactionHex(transaction), account);
+      const snapshot = parseTransactionHex(transaction);
+      assertWalletTransaction(snapshot, account);
       approved = undefined;
-      await checkSession();
+      if (hasDefaultWalletAuthorization(snapshot.invocation)) {
+        const capabilities = await readCapabilities();
+        if (!capabilities.tokenAuthorization)
+          throw providerError(
+            4200,
+            "The wallet provider does not support token authorization approval",
+          );
+      } else {
+        await checkSession();
+      }
       // Do not show the wallet prompt for a transaction the caller cancelled.
       signal?.throwIfAborted();
       const value = await request({
@@ -822,16 +840,27 @@ export function createProviderWalletClient(
     async executeCallsAndWait(input, controls) {
       const calls = [...input.calls];
       const result = await execute(
-        () =>
-          calls.length === 1
+        () => {
+          if (calls.length === 0)
+            throw new RangeError("Execution requires at least one call");
+          const authorization = compileCallAuthorization(calls);
+          return calls.length === 1
             ? base.prepareExecution({
                 ...input,
                 invocation: calls[0]!.invocation,
+                ...(authorization && {
+                  authorization: {
+                    mints: authorization.mints,
+                    tokens: authorization.tokens[0]!,
+                  },
+                }),
               })
             : base.prepareBatchExecution({
                 ...input,
                 invocations: calls.map((call) => call.invocation),
-              }),
+                ...(authorization && { authorization }),
+              });
+        },
         controls,
         false,
       );

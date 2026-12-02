@@ -739,6 +739,77 @@ require successful execution, or `executeCallsAndWait` to also decode ordered,
 typed child results. Provider-backed helpers require `onSigned` to persist signed
 evidence before broadcast. Generated API docs describe the full lifecycle.
 
+### Authorize wallet calls
+
+Pass a grant descriptor in a typed call's `SignedToken` argument. This
+example asks DefaultWallet to mint a native-token permit for the submitting
+wallet, whose address is `spender`, to spend up to `amount` in this transaction.
+
+```ts
+import { gasAmount, mintToken } from "@thruputchain/client";
+import { ERC20Permit } from "@thruputchain/client/contracts";
+import { NATIVE_TOKEN_ADDRESS } from "@thruputchain/protocol";
+
+const spend = ERC20Permit.v0_1.transferFromSigned.call({
+  address: NATIVE_TOKEN_ADDRESS,
+  gasLimit: gasAmount(500_000n),
+  args: {
+    grant: mintToken(NATIVE_TOKEN_ADDRESS, {
+      spender,
+      amount,
+    }),
+    receiver,
+    amount,
+  },
+});
+await wallet.executeCallsAndWait({
+  calls: [spend],
+  gasLimit: gasAmount(2_000_000n),
+});
+```
+
+For a permit issued by a deployed SignedOp verifier, build its call from the
+signed operation and pass a reference to its sole token output into the spend.
+Include both calls in the same batch in producer-first order.
+
+```ts
+import { returnedToken } from "@thruputchain/client";
+import { SignedOp } from "@thruputchain/client/contracts";
+
+const issue = SignedOp.v0_1.executeSignedOp.call({
+  address: verifier,
+  gasLimit: gasAmount(2_000_000n),
+  args: signedOperation,
+});
+const spendPermit = ERC20Permit.v0_1.transferFromSigned.call({
+  address: NATIVE_TOKEN_ADDRESS,
+  gasLimit: gasAmount(500_000n),
+  args: { grant: returnedToken(issue), receiver, amount },
+});
+await wallet.executeCallsAndWait({
+  calls: [issue, spendPermit],
+  gasLimit: gasAmount(4_000_000n),
+});
+```
+
+`mintToken` and `returnedToken` create off-chain descriptors. Pass the complete
+typed calls to `executeCallsAndWait` so it receives their authorization. The wallet
+mints the actual capabilities during execution, and child receipts decode
+token positions as zero-byte `signedToken()` placeholders. To mint a nested
+grant, put another `mintToken` descriptor in each signed-token field of the
+parent payload. Supply every consumer and payload explicitly. For an opaque
+payload, provide a protocol node with `mintTokenFromNode`. For methods with
+multiple or dynamic token outputs, use `returnedToken(call, index)` with the
+position in the runtime's returned token list.
+
+For raw invocations, supply `authorization: { mints, tokens }` to
+`prepareExecution` or `executeAndWait`. In a raw batch,
+`createDefaultWalletBatchInvocation` and the provider's
+`prepareBatchExecution` take one ordered `tokens` list per invocation.
+For a known DefaultWallet root, `describeDefaultWalletRequests` shows the
+grants, calls, and their references before execution. Provider-backed
+execution requires `onSigned` and a provider advertising `tokenAuthorization`.
+
 ### Gas and storage funding
 
 Gas is not burned, but the declared root budget reserves scheduling capacity
@@ -885,13 +956,11 @@ example, 4001 becomes `isThruputError(error, "userRejected")`.
 
 ### Atomic batches with an external wallet
 
-Providers can advertise `supportedMethods: ["getCapabilities"]` alongside
-`info`, `request`, and `on`. This leaves existing session and identity objects
-unchanged. Older SDKs ignore the optional discovery field. Without it, new SDKs
-use legacy single-call behavior without sending an unknown request to the bridge.
+Providers advertise capability discovery with
+`supportedMethods: ["getCapabilities"]` alongside `info`, `request`, and `on`.
 
-`getCapabilities` takes `{ account, networkHash }` and returns the same scope
-plus `atomicBatch: { maxCalls }`, or `atomicBatch: null` when unsupported.
+`getCapabilities` takes `{ account, networkHash }` and returns the same scope,
+`atomicBatch: { maxCalls }` or `null`, and the boolean `tokenAuthorization`.
 The current DefaultWallet limit is 16 calls. The provider must verify origin,
 account, and network authorization without prompting. Provider code 4200 also
 means unsupported; other failures and malformed responses remain errors.

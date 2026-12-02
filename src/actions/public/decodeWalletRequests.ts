@@ -49,6 +49,14 @@ export function describeDefaultWalletRequests(
   return { ...requests, mints: requests.mints.map(decodeMint) };
 }
 
+/** @internal Inspect the encoded execute arguments without decoding the grant trees. */
+export function hasDefaultWalletAuthorization(root: Invocation): boolean {
+  if (!bytesEqual(root.entrypoint, DefaultWallet.v0_1.execute.entrypoint))
+    return false;
+  const { mints, calls } = DefaultWallet.v0_1.execute.decodeArgs(root.calldata);
+  return mints.length > 0 || calls.some((call) => call.tokens.length > 0);
+}
+
 function decodeMint(bytes: Uint8Array): WalletMint {
   try {
     return { kind: "decoded", node: deserialize(bytes, codec.AuthTokenNode) };

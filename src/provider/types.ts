@@ -34,6 +34,8 @@ export interface WalletCapabilities {
   networkHash: string;
   /** Ordered, all-or-nothing DefaultWallet calls; null means unsupported. */
   atomicBatch: { maxCalls: number } | null;
+  /** The provider can review all mints and token references in DefaultWallet.execute. */
+  tokenAuthorization: boolean;
 }
 
 /**

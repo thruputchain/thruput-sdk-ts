@@ -2,6 +2,7 @@ import { runInNewContext } from "node:vm";
 import {
   AuthClaimType,
   ExecResult,
+  authTokenPayload,
   blockHeight,
   calldata,
   codec,
@@ -44,6 +45,7 @@ import { defaultWalletAdapter } from "./invocationAdapter.js";
 import { prepareContractDeployment } from "./deployment.js";
 import { isThruputError, type ThruputError } from "../errors/thruputError.js";
 import { DefaultWallet } from "../contracts/default_wallet.js";
+import { describeDefaultWalletRequests } from "../actions/public/decodeWalletRequests.js";
 import { Counter } from "../../examples/generated/counter.js";
 import { ed25519Of } from "../testing/signatures.js";
 
@@ -105,6 +107,7 @@ async function setup(
           account: account.address,
           networkHash,
           atomicBatch: { maxCalls: 16 },
+          tokenAuthorization: true,
         };
       case "disconnect":
         change({ networkHash, accounts: [] });
@@ -604,6 +607,7 @@ describe("provider atomic batches", () => {
       account: account.address,
       networkHash,
       atomicBatch: null,
+      tokenAuthorization: false,
     });
     expect(methodCalls(request, "getCapabilities")).toHaveLength(0);
     await expect(legacy.prepareExecution(execution)).resolves.toBeDefined();
@@ -624,6 +628,56 @@ describe("provider atomic batches", () => {
     expect(methodCalls(request, "submitTransaction")).toHaveLength(1);
   });
 
+  it.each([true, false])(
+    "requires token approval capability (%s) even for one call",
+    async (tokenAuthorization) => {
+      const { wallet, request } = await setup();
+      const original = request.getMockImplementation()!;
+      request.mockImplementation((input) =>
+        input.method === "getCapabilities"
+          ? Promise.resolve({
+              account: account.address,
+              networkHash,
+              atomicBatch: null,
+              tokenAuthorization,
+            })
+          : original(input),
+      );
+      const grant = {
+        consumer_address: execution.invocation.invoked_address,
+        payload: authTokenPayload(Uint8Array.of(33)),
+        child_nodes: [],
+      };
+      const tx = await wallet.prepareExecution({
+        ...execution,
+        authorization: {
+          mints: [grant],
+          tokens: [{ case: "Minted", value: [0n] }],
+        },
+      });
+      grant.payload.fill(0);
+      const signing = wallet.signTransaction(tx);
+      tx.invocation.calldata.fill(0);
+      if (!tokenAuthorization) {
+        await expect(signing).rejects.toMatchObject({
+          code: "walletMethodUnsupported",
+          message:
+            "The wallet provider does not support token authorization approval",
+        });
+        expect(methodCalls(request, "signTransaction")).toHaveLength(0);
+        return;
+      }
+
+      const signed = await signing;
+      const root = parseSignedTransactionHex(signed.signedTransaction).tx
+        .invocation;
+      expect(describeDefaultWalletRequests(root)).toMatchObject({
+        mints: [{ kind: "decoded", node: { payload: Uint8Array.of(33) } }],
+        calls: [{ tokens: [{ case: "Minted", value: [0n] }] }],
+      });
+    },
+  );
+
   it.each([4200, 4900, -32603] as const)(
     "only treats unsupported capability methods as legacy (%s)",
     async (code) => {
@@ -641,6 +695,7 @@ describe("provider atomic batches", () => {
           account: account.address,
           networkHash,
           atomicBatch: null,
+          tokenAuthorization: false,
         });
         await expect(wallet.prepareExecution(execution)).resolves.toBeDefined();
         await expect(
@@ -658,15 +713,43 @@ describe("provider atomic batches", () => {
   );
 
   it.each([
-    { account: account.address, networkHash, atomicBatch: { maxCalls: 17 } },
-    { account: account.address, networkHash, atomicBatch: { maxCalls: 0 } },
+    {
+      account: account.address,
+      networkHash,
+      atomicBatch: { maxCalls: 17 },
+      tokenAuthorization: true,
+    },
+    {
+      account: account.address,
+      networkHash,
+      atomicBatch: { maxCalls: 0 },
+      tokenAuthorization: true,
+    },
     {
       account: account.address,
       networkHash: toBase58(new Uint8Array(32).fill(205)),
       atomicBatch: null,
+      tokenAuthorization: false,
     },
-    { account: "0x" + "cd".repeat(32), networkHash, atomicBatch: null },
-    { account: account.address, networkHash, atomicBatch: true },
+    {
+      account: "0x" + "cd".repeat(32),
+      networkHash,
+      atomicBatch: null,
+      tokenAuthorization: false,
+    },
+    {
+      account: account.address,
+      networkHash,
+      atomicBatch: true,
+      tokenAuthorization: true,
+    },
+    {
+      account: account.address,
+      networkHash,
+      atomicBatch: null,
+      tokenAuthorization: "true",
+    },
+    { account: account.address, networkHash, atomicBatch: null },
   ])("rejects malformed or stale capability scope", async (response) => {
     const { wallet, request } = await setup();
     const original = request.getMockImplementation()!;
@@ -692,6 +775,7 @@ describe("provider atomic batches", () => {
             account: account.address,
             networkHash,
             atomicBatch: { maxCalls: 1 },
+            tokenAuthorization: true,
           })
         : original(input),
     );
