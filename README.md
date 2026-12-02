@@ -808,7 +808,9 @@ For raw invocations, supply `authorization: { mints, tokens }` to
 `prepareBatchExecution` take one ordered `tokens` list per invocation.
 For a known DefaultWallet root, `describeDefaultWalletRequests` shows the
 grants, calls, and their references before execution. Provider-backed
-execution requires `onSigned` and a provider advertising `tokenAuthorization`.
+execution requires `onSigned` and a provider that announces
+`"tokenAuthorization"` in `supportedMethods`. Otherwise, preparation and
+signing fail with `walletMethodUnsupported` before the wallet shows a prompt.
 
 ### Gas and storage funding
 
@@ -956,11 +958,13 @@ example, 4001 becomes `isThruputError(error, "userRejected")`.
 
 ### Atomic batches with an external wallet
 
-Providers advertise capability discovery with
-`supportedMethods: ["getCapabilities"]` alongside `info`, `request`, and `on`.
+Providers can advertise `supportedMethods: ["getCapabilities"]` alongside
+`info`, `request`, and `on`. This leaves existing session and identity objects
+unchanged. Older SDKs ignore the optional discovery field. Without it, new SDKs
+use legacy single-call behavior without sending an unknown request to the bridge.
 
-`getCapabilities` takes `{ account, networkHash }` and returns the same scope,
-`atomicBatch: { maxCalls }` or `null`, and the boolean `tokenAuthorization`.
+`getCapabilities` takes `{ account, networkHash }` and returns the same scope
+plus `atomicBatch: { maxCalls }`, or `atomicBatch: null` when unsupported.
 The current DefaultWallet limit is 16 calls. The provider must verify origin,
 account, and network authorization without prompting. Provider code 4200 also
 means unsupported; other failures and malformed responses remain errors.
@@ -978,6 +982,10 @@ its `value` contains one return payload per call, in order. Decode each payload
 with that call's generated `decodeReturn` method. A failed inner call rolls back
 the batch. A successfully enqueued request can still fail during later queue
 processing, which is a separate transaction and outcome.
+
+A provider that shows every auth-token grant and forwarded token before signing
+adds `"tokenAuthorization"` to `supportedMethods`. The SDK sends transactions
+with grants only to such a provider. Older SDKs ignore the name.
 
 Choose legacy execution before signing when batching is unsupported. Never turn
 a rejection or uncertain batch submission into automatic individual retries.

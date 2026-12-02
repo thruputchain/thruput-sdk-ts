@@ -7,6 +7,7 @@ import {
   deserialize,
   ed25519PublicKey,
   serialize,
+  type Invocation,
   type Transaction,
   type GasAmount,
 } from "@thruputchain/protocol";
@@ -154,7 +155,10 @@ export interface ProviderWalletClient {
   ): Promise<ExecutionResult & { values: CallResults<T> }>;
   /** Read fresh account/network capabilities; only provider code 4200 falls back to unsupported. */
   getCapabilities(): Promise<WalletCapabilities>;
-  /** Prepare one atomic batch after checking support. Does not sign or submit. */
+  /**
+   * Prepare one atomic batch after checking support. Does not sign or submit.
+   * Auth-token grants require a provider that announces `"tokenAuthorization"`.
+   */
   prepareBatchExecution(
     request: PrepareBatchExecutionRequest,
   ): Promise<Transaction>;
@@ -163,12 +167,15 @@ export interface ProviderWalletClient {
    * expiry handling. Generates a random transaction nonce when none is supplied;
    * this is separate from the account-derivation nonce. Snapshots input before
    * asynchronous work and enforces the unsigned size bound. Does not sign or submit.
+   * Auth-token grants require a provider that announces `"tokenAuthorization"`.
    */
   prepareExecution(request: PrepareExecutionRequest): Promise<Transaction>;
   /**
    * Request approval and sign without broadcasting. Snapshots the unsigned bytes,
    * checks the account claim, and verifies exact bytes, strict network-bound
    * signature, and canonical hash with {@link verifySignTransactionResult}.
+   * A transaction with auth-token grants requires a provider that announces
+   * `"tokenAuthorization"`; otherwise it fails before any provider request.
    * Once a new request passes local transaction and account-claim validation, it
    * clears the previous approval before awaiting the session or provider. Failure
    * or user rejection does not restore that approval. Only the latest successfully
@@ -311,6 +318,8 @@ export function createProviderWalletClient(
   const providerRequest = provider.request.bind(provider);
   const supportsCapabilities =
     provider.supportedMethods?.includes("getCapabilities") ?? false;
+  const supportsTokenAuthorization =
+    provider.supportedMethods?.includes("tokenAuthorization") ?? false;
   let invalidated = false;
   let busy = false;
   let sessionSnapshot: string | undefined;
@@ -425,7 +434,6 @@ export function createProviderWalletClient(
         account: account.address,
         networkHash,
         atomicBatch: null,
-        tokenAuthorization: false,
       });
     }
     let value: unknown;
@@ -436,12 +444,7 @@ export function createProviderWalletClient(
       });
     } catch (error) {
       if (!isThruputError(error, "walletMethodUnsupported")) throw error;
-      value = {
-        account: account.address,
-        networkHash,
-        atomicBatch: null,
-        tokenAuthorization: false,
-      };
+      value = { account: account.address, networkHash, atomicBatch: null };
     }
     assertActive();
     let capabilities: WalletCapabilities;
@@ -460,6 +463,15 @@ export function createProviderWalletClient(
     assertActive();
     if (capabilities.atomicBatch) Object.freeze(capabilities.atomicBatch);
     return Object.freeze(capabilities);
+  }
+
+  /** Send grants only to a provider that announces it shows them before signing. */
+  function assertTokenAuthorization(root: Invocation): void {
+    if (!supportsTokenAuthorization && hasDefaultWalletAuthorization(root))
+      throw providerError(
+        4200,
+        "The wallet provider does not support auth-token grants",
+      );
   }
 
   function submitTransaction(
@@ -569,17 +581,9 @@ export function createProviderWalletClient(
       const transaction = toHex0x(serialize(input, codec.Transaction));
       const snapshot = parseTransactionHex(transaction);
       assertWalletTransaction(snapshot, account);
+      assertTokenAuthorization(snapshot.invocation);
       approved = undefined;
-      if (hasDefaultWalletAuthorization(snapshot.invocation)) {
-        const capabilities = await readCapabilities();
-        if (!capabilities.tokenAuthorization)
-          throw providerError(
-            4200,
-            "The wallet provider does not support token authorization approval",
-          );
-      } else {
-        await checkSession();
-      }
+      await checkSession();
       // Do not show the wallet prompt for a transaction the caller cancelled.
       signal?.throwIfAborted();
       const value = await request({
@@ -655,6 +659,7 @@ export function createProviderWalletClient(
             deserialize(serialize(contract, codec.Contract), codec.Contract),
           ),
         };
+        assertTokenAuthorization(preparation.invocation);
         const capabilities = await readCapabilities();
         if (
           !capabilities.atomicBatch ||
@@ -684,6 +689,7 @@ export function createProviderWalletClient(
             deserialize(serialize(contract, codec.Contract), codec.Contract),
           ),
         };
+        assertTokenAuthorization(preparation.invocation);
         await checkSession();
         const tx = await prepareTransaction(
           client,
