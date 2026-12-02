@@ -44,6 +44,11 @@ import { serializeHeight } from "../actions/decimal.js";
 import { assertViewFreshness } from "../actions/viewFreshness.js";
 import { toAssumedAuth } from "../actions/viewAuthClaim.js";
 import type { ContractType } from "./spec.js";
+import {
+  callAuthorizationWriter,
+  type AuthorizedCallArgs,
+  type ContractCallToken,
+} from "./authorization.js";
 
 /** Omit the argument position entirely for methods without arguments. */
 export type MethodArgs<TArgs> = [TArgs] extends [void] ? [] : [args: TArgs];
@@ -249,7 +254,9 @@ export type ContractViewOptions<TArgs> = ContractMethodInputs<TArgs> & {
 };
 
 /** Inputs to a typed, unsubmitted contract call. */
-export type ContractCallOptions<TArgs> = ContractMethodInputs<TArgs> & {
+export type ContractCallOptions<TArgs> = ContractMethodInputs<
+  AuthorizedCallArgs<TArgs>
+> & {
   gasLimit: GasAmount;
   minStateBlockHeight?: never;
 };
@@ -274,6 +281,11 @@ export interface ContractViewRequest<TResult = unknown, TException = unknown> {
 /** An invocation retaining its return and exception decoders. */
 export interface ContractCall<TResult = unknown, TException = unknown> {
   readonly invocation: Invocation;
+  /**
+   * Grants and returned-token references in ABI order. Pass the complete call
+   * to `executeCallsAndWait`; passing only `invocation` drops them.
+   */
+  readonly authorization?: readonly ContractCallToken[];
   readonly method: Pick<
     ContractMethod<never, TResult, TException>,
     "decodeReturn" | "decodeException" | "decodeReceiptOutcome" | "name"
@@ -439,9 +451,9 @@ export function defineContractMethodWithExceptions<
     definition.interfaceName && definition.publicName
       ? `${definition.interfaceName}.${definition.publicName}`
       : toHex0x(entrypoint);
-  const encode = (args: unknown) => {
+  const encode = (args: unknown, writer?: CxsWriter) => {
     try {
-      return encodeArguments(argumentCodecs, args);
+      return encodeArguments(argumentCodecs, args, writer);
     } catch (cause) {
       throw new TypeError(
         `${name}: ${cause instanceof Error ? cause.message : String(cause)}`,
@@ -488,14 +500,19 @@ export function defineContractMethodWithExceptions<
           "minStateBlockHeight is a read constraint, not a transaction option",
         );
       }
+      const authorization: ContractCallToken[] = [];
       return {
         invocation: {
           invoked_address: contractAddress(new Uint8Array(options.address)),
           entrypoint: copyEntrypoint(entrypoint),
           gas_limit: options.gasLimit,
-          calldata: encode("args" in options ? options.args : undefined),
+          calldata: encode(
+            "args" in options ? options.args : undefined,
+            callAuthorizationWriter(authorization),
+          ),
         },
         method,
+        ...(authorization.length > 0 && { authorization }),
       };
     },
     get entrypoint() {
@@ -720,12 +737,12 @@ function copyEntrypoint(value: ContractEntrypointID): ContractEntrypointID {
 function encodeArguments(
   argumentsAndCodecs: readonly ResolvedArgument[],
   args: unknown,
+  writer = new CxsWriter(),
 ) {
   if (argumentsAndCodecs.length > 0 && (!args || typeof args !== "object")) {
     throw new TypeError("Contract method arguments must be an object");
   }
   const values = args as Record<string, unknown> | undefined;
-  const writer = new CxsWriter();
   for (const argument of argumentsAndCodecs) {
     if (!values || !Object.hasOwn(values, argument.publicName)) {
       throw new TypeError(

@@ -2,6 +2,8 @@ import { runInNewContext } from "node:vm";
 import {
   AuthClaimType,
   ExecResult,
+  NATIVE_TOKEN_ADDRESS,
+  authTokenPayload,
   blockHeight,
   calldata,
   codec,
@@ -12,6 +14,7 @@ import {
   serialize,
   sha256Hash,
   toHex,
+  type Invocation,
   type SignedTransaction,
 } from "@thruputchain/protocol";
 import { assert, describe, expect, it, vi } from "vitest";
@@ -44,6 +47,10 @@ import { defaultWalletAdapter } from "./invocationAdapter.js";
 import { prepareContractDeployment } from "./deployment.js";
 import { isThruputError, type ThruputError } from "../errors/thruputError.js";
 import { DefaultWallet } from "../contracts/default_wallet.js";
+import { ERC20 } from "../contracts/erc20.js";
+import { ERC20Permit } from "../contracts/erc20_permit.js";
+import { mintToken } from "../contract/authorization.js";
+import { describeDefaultWalletRequests } from "../actions/public/decodeWalletRequests.js";
 import { Counter } from "../../examples/generated/counter.js";
 import { ed25519Of } from "../testing/signatures.js";
 
@@ -588,6 +595,192 @@ describe("provider atomic batches", () => {
     expect(methodCalls(request, "getCapabilities")).toHaveLength(1);
     capable.dispose();
   });
+  describe("auth-token grants", () => {
+    const grant = () => ({
+      consumer_address: execution.invocation.invoked_address,
+      payload: authTokenPayload(Uint8Array.of(33)),
+      child_nodes: [],
+    });
+    const withGrant = () => ({
+      ...execution,
+      authorization: {
+        mints: [grant()],
+        tokens: [{ case: "Minted", value: [0n] }] as const,
+      },
+    });
+    const withBatchGrant = () => ({
+      ...execution,
+      invocations: [execution.invocation, execution.invocation],
+      authorization: {
+        mints: [grant()],
+        tokens: [[{ case: "Minted", value: [0n] }] as const, []],
+      },
+    });
+    const spend = () =>
+      ERC20Permit.v0_1.transferFromSigned.call({
+        address: NATIVE_TOKEN_ADDRESS,
+        gasLimit: gasAmount(1000n),
+        args: {
+          grant: mintToken(NATIVE_TOKEN_ADDRESS, {
+            spender: contractAddress(new Uint8Array(32).fill(9)),
+            amount: 5n,
+          }),
+          receiver: contractAddress(new Uint8Array(32).fill(8)),
+          amount: 5n,
+        },
+      });
+    const unsupported = {
+      code: "walletMethodUnsupported",
+      message: "The wallet provider does not support auth-token grants",
+    };
+
+    it("refuses grants before any request when the provider does not announce support", async () => {
+      const { wallet, request } = await setup();
+      await expect(wallet.prepareExecution(withGrant())).rejects.toMatchObject(
+        unsupported,
+      );
+      await expect(
+        wallet.prepareBatchExecution(withBatchGrant()),
+      ).rejects.toMatchObject(unsupported);
+      for (const calls of [[spend()], [spend(), spend()]])
+        await expect(
+          wallet.executeCallsAndWait(
+            { calls, gasLimit: gasAmount(5000n) },
+            { onSigned: () => {} },
+          ),
+        ).rejects.toMatchObject(unsupported);
+      expect(request).not.toHaveBeenCalled();
+      wallet.dispose();
+    });
+
+    it("refuses to sign a raw transaction with grants unless the provider announces support", async () => {
+      const { client, provider, wallet, request } = await setup();
+      const capable = createProviderWalletClient({
+        client,
+        account,
+        networkHash,
+        provider: {
+          ...provider,
+          supportedMethods: ["getCapabilities", "tokenAuthorization"],
+        },
+      });
+      const tx = await capable.prepareExecution(withGrant());
+      capable.dispose();
+      request.mockClear();
+      await expect(wallet.signTransaction(tx)).rejects.toMatchObject(
+        unsupported,
+      );
+      expect(request).not.toHaveBeenCalled();
+      wallet.dispose();
+    });
+
+    it("takes grants only from the typed calls", async () => {
+      const { client, provider } = await setup();
+      const wallet = createProviderWalletClient({
+        client,
+        account,
+        networkHash,
+        provider: {
+          ...provider,
+          supportedMethods: ["getCapabilities", "tokenAuthorization"],
+        },
+      });
+      // Raw execution options spread into a typed request, as an app might.
+      const rawOptions = { authorization: withGrant().authorization } as object;
+      const transfer = () =>
+        ERC20.v0_1.transfer.call({
+          address: NATIVE_TOKEN_ADDRESS,
+          gasLimit: gasAmount(1000n),
+          args: {
+            receiver: contractAddress(new Uint8Array(32).fill(8)),
+            amount: 1n,
+          },
+        });
+      for (const calls of [[transfer()], [transfer(), transfer()]]) {
+        let root: Invocation | undefined;
+        await wallet
+          .executeCallsAndWait(
+            { ...rawOptions, calls, gasLimit: gasAmount(5000n) },
+            {
+              onSigned: (pending) => {
+                root = parseSignedTransactionHex(pending.signedTransaction).tx
+                  .invocation;
+                throw new Error("stop");
+              },
+            },
+          )
+          .catch(() => undefined);
+        expect(describeDefaultWalletRequests(root!)).toMatchObject({
+          mints: [],
+          calls: calls.map(() => ({ tokens: [] })),
+        });
+      }
+      wallet.dispose();
+    });
+
+    it("retires the previous approval when it refuses a transaction with grants", async () => {
+      const { client, provider, wallet, request } = await setup();
+      const capable = createProviderWalletClient({
+        client,
+        account,
+        networkHash,
+        provider: {
+          ...provider,
+          supportedMethods: ["getCapabilities", "tokenAuthorization"],
+        },
+      });
+      const withGrants = await capable.prepareExecution(withGrant());
+      capable.dispose();
+      const approved = await wallet.signTransaction(
+        await wallet.prepareExecution(execution),
+      );
+      await expect(wallet.signTransaction(withGrants)).rejects.toMatchObject(
+        unsupported,
+      );
+      await expect(wallet.submitTransaction(approved)).rejects.toMatchObject({
+        code: "walletUnauthorized",
+      });
+      expect(methodCalls(request, "submitTransaction")).toHaveLength(0);
+      wallet.dispose();
+    });
+
+    it("keeps every grant and reference for a provider that announces support", async () => {
+      const { client, provider, request } = await setup();
+      const wallet = createProviderWalletClient({
+        client,
+        account,
+        networkHash,
+        provider: {
+          ...provider,
+          supportedMethods: ["getCapabilities", "tokenAuthorization"],
+        },
+      });
+      // A change after the call starts does not reach the prepared bytes.
+      const single = withGrant();
+      const pending = wallet.prepareExecution(single);
+      single.authorization.mints[0]!.payload.fill(0);
+      const prepared = await pending;
+      const batch = await wallet.prepareBatchExecution(withBatchGrant());
+      for (const [tx, calls] of [
+        [prepared, [{ tokens: [{ case: "Minted", value: [0n] }] }]],
+        [
+          batch,
+          [{ tokens: [{ case: "Minted", value: [0n] }] }, { tokens: [] }],
+        ],
+      ] as const) {
+        const signed = await wallet.signTransaction(tx);
+        const root = parseSignedTransactionHex(signed.signedTransaction).tx
+          .invocation;
+        expect(describeDefaultWalletRequests(root)).toMatchObject({
+          mints: [{ kind: "decoded", node: { payload: Uint8Array.of(33) } }],
+          calls,
+        });
+      }
+      expect(methodCalls(request, "signTransaction")).toHaveLength(2);
+      wallet.dispose();
+    });
+  });
+
   it("does not probe legacy bridges that do not advertise the capability method", async () => {
     const { client, provider, request } = await setup();
     const legacy = createProviderWalletClient({

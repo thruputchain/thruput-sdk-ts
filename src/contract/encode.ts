@@ -30,7 +30,7 @@ import type { ContractType, ContractSpec, ContractSpecMethod } from "./spec.js";
 import { ContractTypeKind, formatSpecId, specIdKey } from "./spec.js";
 import { contractDecodeFailed, errorText } from "./errors.js";
 import { contractValueLimits } from "./valueLimits.js";
-import { SignedTokenCodec } from "./signedToken.js";
+import { signedTokenCodec } from "./signedToken.js";
 
 const AddressCodec = requireByteArrayCodec(
   codec.ContractAddress as XdrCodec<Uint8Array>,
@@ -285,8 +285,12 @@ function resolveUncachedCodec(
       }
       return codec;
     }
-    case ContractTypeKind.SignedToken:
-      return SignedTokenCodec as XdrCodec<unknown>;
+    case ContractTypeKind.SignedToken: {
+      const payload = ty.signed_token_preimage.preimage_type;
+      return signedTokenCodec(
+        payload ? () => resolveCodec(payload, namedCodecs) : undefined,
+      ) as XdrCodec<unknown>;
+    }
     default: {
       const _exhaustive: never = ty;
       throw new Error(

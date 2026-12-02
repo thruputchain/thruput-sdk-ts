@@ -7,6 +7,7 @@ import {
   deserialize,
   ed25519PublicKey,
   serialize,
+  type Invocation,
   type Transaction,
   type GasAmount,
 } from "@thruputchain/protocol";
@@ -69,10 +70,12 @@ import {
   createDefaultWalletBatchInvocation,
   type WalletBatchExecutionRequest,
 } from "./invocationAdapter.js";
+import { compileCallAuthorization } from "./authorization.js";
+import { hasDefaultWalletAuthorization } from "../actions/public/decodeWalletRequests.js";
 
 /** Root options and ordered calls for atomic provider-wallet execution. */
 export type PrepareBatchExecutionRequest = WalletBatchExecutionRequest &
-  Omit<PrepareExecutionRequest, "invocation">;
+  Omit<PrepareExecutionRequest, "invocation" | "authorization">;
 
 /** Exact signed evidence available before broadcasting. Persist on the original network. */
 export interface PendingWalletTransaction extends SignTransactionResult {
@@ -90,10 +93,13 @@ export interface ProviderExecutionOptions {
 
 /** Typed calls executed atomically through DefaultWallet. */
 export interface ExecuteCallsRequest<T extends readonly ContractCall[]> {
+  /** Typed calls. Their `SignedToken` arguments are the only source of grants. */
   calls: T;
   gasLimit: GasAmount;
   contractsToDeploy?: PrepareExecutionRequest["contractsToDeploy"];
   expiryBlocks?: bigint;
+  /** Not accepted: grants come only from the calls' arguments. */
+  authorization?: never;
 }
 
 /** External wallet binding. Network hash uses unprefixed, case-sensitive base58. */
@@ -152,7 +158,10 @@ export interface ProviderWalletClient {
   ): Promise<ExecutionResult & { values: CallResults<T> }>;
   /** Read fresh account/network capabilities; only provider code 4200 falls back to unsupported. */
   getCapabilities(): Promise<WalletCapabilities>;
-  /** Prepare one atomic batch after checking support. Does not sign or submit. */
+  /**
+   * Prepare one atomic batch after checking support. Does not sign or submit.
+   * Auth-token grants require a provider that announces `"tokenAuthorization"`.
+   */
   prepareBatchExecution(
     request: PrepareBatchExecutionRequest,
   ): Promise<Transaction>;
@@ -161,12 +170,15 @@ export interface ProviderWalletClient {
    * expiry handling. Generates a random transaction nonce when none is supplied;
    * this is separate from the account-derivation nonce. Snapshots input before
    * asynchronous work and enforces the unsigned size bound. Does not sign or submit.
+   * Auth-token grants require a provider that announces `"tokenAuthorization"`.
    */
   prepareExecution(request: PrepareExecutionRequest): Promise<Transaction>;
   /**
    * Request approval and sign without broadcasting. Snapshots the unsigned bytes,
    * checks the account claim, and verifies exact bytes, strict network-bound
    * signature, and canonical hash with {@link verifySignTransactionResult}.
+   * A transaction with auth-token grants requires a provider that announces
+   * `"tokenAuthorization"`; otherwise it fails before any provider request.
    * Once a new request passes local transaction and account-claim validation, it
    * clears the previous approval before awaiting the session or provider. Failure
    * or user rejection does not restore that approval. Only the latest successfully
@@ -309,6 +321,8 @@ export function createProviderWalletClient(
   const providerRequest = provider.request.bind(provider);
   const supportsCapabilities =
     provider.supportedMethods?.includes("getCapabilities") ?? false;
+  const supportsTokenAuthorization =
+    provider.supportedMethods?.includes("tokenAuthorization") ?? false;
   let invalidated = false;
   let busy = false;
   let sessionSnapshot: string | undefined;
@@ -454,6 +468,15 @@ export function createProviderWalletClient(
     return Object.freeze(capabilities);
   }
 
+  /** Send grants only to a provider that announces it shows them before signing. */
+  function assertTokenAuthorization(root: Invocation): void {
+    if (!supportsTokenAuthorization && hasDefaultWalletAuthorization(root))
+      throw providerError(
+        4200,
+        "The wallet provider does not support auth-token grants",
+      );
+  }
+
   function submitTransaction(
     input: SignTransactionResult,
     onDispatch?: () => void,
@@ -559,8 +582,10 @@ export function createProviderWalletClient(
   ): Promise<SignTransactionResult> {
     return run(async () => {
       const transaction = toHex0x(serialize(input, codec.Transaction));
-      assertWalletTransaction(parseTransactionHex(transaction), account);
+      const snapshot = parseTransactionHex(transaction);
+      assertWalletTransaction(snapshot, account);
       approved = undefined;
+      assertTokenAuthorization(snapshot.invocation);
       await checkSession();
       // Do not show the wallet prompt for a transaction the caller cancelled.
       signal?.throwIfAborted();
@@ -637,6 +662,7 @@ export function createProviderWalletClient(
             deserialize(serialize(contract, codec.Contract), codec.Contract),
           ),
         };
+        assertTokenAuthorization(preparation.invocation);
         const capabilities = await readCapabilities();
         if (
           !capabilities.atomicBatch ||
@@ -666,6 +692,7 @@ export function createProviderWalletClient(
             deserialize(serialize(contract, codec.Contract), codec.Contract),
           ),
         };
+        assertTokenAuthorization(preparation.invocation);
         await checkSession();
         const tx = await prepareTransaction(
           client,
@@ -822,16 +849,27 @@ export function createProviderWalletClient(
     async executeCallsAndWait(input, controls) {
       const calls = [...input.calls];
       const result = await execute(
-        () =>
-          calls.length === 1
+        () => {
+          if (calls.length === 0)
+            throw new RangeError("Execution requires at least one call");
+          // Set authorization even when it is undefined, so that no field
+          // from the input can add grants that the calls do not declare.
+          const authorization = compileCallAuthorization(calls);
+          return calls.length === 1
             ? base.prepareExecution({
                 ...input,
                 invocation: calls[0]!.invocation,
+                authorization: authorization && {
+                  mints: authorization.mints,
+                  tokens: authorization.tokens[0]!,
+                },
               })
             : base.prepareBatchExecution({
                 ...input,
                 invocations: calls.map((call) => call.invocation),
-              }),
+                authorization,
+              });
+        },
         controls,
         false,
       );

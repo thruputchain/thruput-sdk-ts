@@ -21,6 +21,7 @@ import {
   type WalletExecutionRequest,
   type WalletInvocationAdapter,
 } from "./invocationAdapter.js";
+import { compileCallAuthorization } from "./authorization.js";
 import {
   prepareTransaction,
   type PrepareTransactionRequest,
@@ -405,6 +406,13 @@ export function createWalletClient<
       { ...wait, expectedNetworkHash: signingNetworkHash },
     );
   }
+  function createRootInvocation(
+    adapter: WalletInvocationAdapter,
+    request: PrepareExecutionRequest,
+  ) {
+    assertSupportsAuthorization(adapter, request.authorization);
+    return adapter.createRootInvocation(account.address, request as never);
+  }
   const execution = invocationAdapter
     ? {
         async executeCallsAndWait<T extends readonly ContractCall[]>(
@@ -415,15 +423,24 @@ export function createWalletClient<
           if (calls.length === 0)
             throw new RangeError("Execution requires at least one call");
           const invocations = calls.map((call) => call.invocation);
+          // Set authorization even when it is undefined, so that no field
+          // from the request can add grants that the calls do not declare.
+          const authorization = compileCallAuthorization(calls);
+          assertSupportsAuthorization(invocationAdapter, authorization);
           const invocation =
             calls.length === 1
-              ? invocationAdapter.createRootInvocation(account.address, {
+              ? createRootInvocation(invocationAdapter, {
                   ...request,
                   invocation: invocations[0]!,
-                } as never)
+                  authorization: authorization && {
+                    mints: authorization.mints,
+                    tokens: authorization.tokens[0]!,
+                  },
+                })
               : invocationAdapter.createBatchRootInvocation?.(account.address, {
                   ...request,
                   invocations,
+                  authorization,
                 });
           if (!invocation)
             throw new Error("Wallet adapter does not support atomic batches");
@@ -447,10 +464,7 @@ export function createWalletClient<
         prepareExecution: (request: PrepareExecutionRequest) =>
           prepareTransaction(client, account, {
             ...request,
-            invocation: invocationAdapter.createRootInvocation(
-              account.address,
-              request as never,
-            ),
+            invocation: createRootInvocation(invocationAdapter, request),
           }),
         execute: (request: PrepareExecutionRequest) =>
           sendInvocation(
@@ -459,10 +473,7 @@ export function createWalletClient<
             signingNetworkHash,
             {
               ...request,
-              invocation: invocationAdapter.createRootInvocation(
-                account.address,
-                request as never,
-              ),
+              invocation: createRootInvocation(invocationAdapter, request),
             },
             { onSigned },
           ),
@@ -473,10 +484,7 @@ export function createWalletClient<
           const result = await sendAndObserve(
             {
               ...request,
-              invocation: invocationAdapter.createRootInvocation(
-                account.address,
-                request as never,
-              ),
+              invocation: createRootInvocation(invocationAdapter, request),
             },
             wait,
           );
@@ -494,4 +502,13 @@ export function createWalletClient<
   ) as WalletClient<TClient, TAccount>;
   Object.defineProperty(wallet, walletClientMarker, { value: true });
   return wallet;
+}
+
+/** Refuse grants for an adapter that does not declare it supports them. */
+function assertSupportsAuthorization(
+  adapter: WalletInvocationAdapter,
+  authorization: unknown,
+): void {
+  if (authorization !== undefined && !adapter.supportsAuthorization)
+    throw new Error("Wallet adapter does not support token authorization");
 }

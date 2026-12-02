@@ -37,6 +37,11 @@ export {
   type ExecuteCallsRequest,
 } from "./providerClient.js";
 export * from "./execution.js";
+export type {
+  WalletBatchAuthorization,
+  WalletCallAuthorization,
+  WalletTokenRef,
+} from "./authorization.js";
 export {
   prepareContractDeployment,
   rv32Contract,
