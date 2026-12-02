@@ -2,7 +2,6 @@ import {
   authTokenPayload,
   contractAddress,
   kAuthTokenMaxChildNodes,
-  kAuthTokenMaxDepth,
   type AuthTokenNode,
   type ContractAddress,
 } from "@thruputchain/protocol";
@@ -117,7 +116,7 @@ export function callAuthorizationWriter(
       const ref = value as ReturnedToken<unknown>;
       tokens.push(returnedToken(ref.call, ref.index));
     } else {
-      const node = encodeGrant(mintDescriptor(value), codec, 1);
+      const node = encodeGrant(mintDescriptor(value), codec);
       tokens.push({ kind: "encodedMintedToken", node });
     }
   });
@@ -147,11 +146,9 @@ function mintDescriptor(
 function encodeGrant(
   grant: MintedToken<unknown> | EncodedMintedToken,
   payloadCodec: (() => XdrCodec<unknown>) | undefined,
-  depth: number,
 ): AuthTokenNode {
   if (grant.kind === "encodedMintedToken")
-    return snapshotAuthTokenNode(grant.node, depth);
-  checkDepth(depth);
+    return snapshotAuthTokenNode(grant.node);
   if (!payloadCodec)
     throw new TypeError(
       "Opaque SignedToken payloads require mintTokenFromNode",
@@ -163,7 +160,7 @@ function encodeGrant(
         "A grant payload accepts only mint descriptors, not a returned token",
       );
     checkChildren(children.length + 1);
-    children.push(encodeGrant(mintDescriptor(child), codec, depth + 1));
+    children.push(encodeGrant(mintDescriptor(child), codec));
   });
   payloadCodec().encode(writer, grant.payload);
   return {
@@ -171,13 +168,6 @@ function encodeGrant(
     payload: authTokenPayload(writer.finish()),
     child_nodes: children as AuthTokenNode["child_nodes"],
   };
-}
-
-function checkDepth(depth: number): void {
-  if (depth > Number(kAuthTokenMaxDepth))
-    throw new RangeError(
-      `Auth token nodes may be at most ${kAuthTokenMaxDepth} levels deep`,
-    );
 }
 
 function checkChildren(count: number): void {
@@ -193,12 +183,12 @@ function copyConsumer(consumer: ContractAddress): ContractAddress {
   return contractAddress(new Uint8Array(consumer));
 }
 
-/** @internal */
-export function snapshotAuthTokenNode(
-  node: AuthTokenNode,
-  depth = 1,
-): AuthTokenNode {
-  checkDepth(depth);
+/**
+ * @internal Copy a node and check the bounds of its wire type: payload size
+ * and direct children. A chain sets its own depth limit, which the runtime
+ * checks when the wallet mints the token.
+ */
+export function snapshotAuthTokenNode(node: AuthTokenNode): AuthTokenNode {
   if (
     !node ||
     !(node.payload instanceof Uint8Array) ||
@@ -210,7 +200,7 @@ export function snapshotAuthTokenNode(
     consumer_address: copyConsumer(node.consumer_address),
     payload: authTokenPayload(new Uint8Array(node.payload)),
     child_nodes: Array.from(node.child_nodes, (child) =>
-      snapshotAuthTokenNode(child, depth + 1),
+      snapshotAuthTokenNode(child),
     ) as AuthTokenNode["child_nodes"],
   };
 }

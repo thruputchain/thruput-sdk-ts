@@ -275,15 +275,8 @@ describe("wallet call authorization", () => {
     ]);
   });
 
-  it("rejects bad mint indices, future references, unsupported adapters and oversized trees", () => {
+  it("rejects bad mint indices, future references and unsupported adapters", () => {
     const invocation = issue().invocation;
-    const leaf: AuthTokenNode = {
-      consumer_address: target,
-      payload: authTokenPayload(new Uint8Array()),
-      child_nodes: [],
-    };
-    const nested = (depth: number): AuthTokenNode =>
-      depth === 0 ? leaf : { ...leaf, child_nodes: [nested(depth - 1)] };
     const build = (
       authorization: Parameters<
         typeof createDefaultWalletBatchInvocation
@@ -303,9 +296,6 @@ describe("wallet call authorization", () => {
         tokens: [[{ case: "Returned", value: { call: 0n, index: 0n } }]],
       }),
     ).toThrow("Invalid DefaultWallet token reference");
-    expect(() => build({ mints: [nested(4)], tokens: [[]] })).toThrow(
-      "levels deep",
-    );
     expect(() =>
       devWalletAdapter.createRootInvocation(account, {
         invocation,
@@ -315,7 +305,7 @@ describe("wallet call authorization", () => {
     ).toThrow("does not support token authorization");
   });
 
-  it("accepts each limit and rejects one past it", () => {
+  it("accepts each wire limit and rejects one past it, and leaves depth to the chain", () => {
     const invocation = issue().invocation;
     const leaf = (): AuthTokenNode => ({
       consumer_address: target,
@@ -362,16 +352,12 @@ describe("wallet call authorization", () => {
         () => build([wide(5)]),
         "at most 4 children",
       ],
-      [
-        "depth",
-        () => build([nested(4)]),
-        () => build([nested(5)]),
-        "at most 4 levels deep",
-      ],
     ];
     for (const [limit, largest, tooLarge, message] of cases) {
       expect(largest, limit).not.toThrow();
       expect(tooLarge, limit).toThrow(message);
     }
+    // A chain sets its own depth limit, which the runtime checks.
+    expect(() => build([nested(5)])).not.toThrow();
   });
 });
