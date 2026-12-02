@@ -35,6 +35,12 @@ import {
   type WalletExecutionRequest,
 } from "./invocationAdapter.js";
 import { ed25519Of } from "../testing/signatures.js";
+import { ERC20Permit } from "../contracts/erc20_permit.js";
+import { SignedOp } from "../contracts/signed_op.js";
+import { mintToken, returnedToken } from "../contract/authorization.js";
+import { describeDefaultWalletRequests } from "../actions/public/decodeWalletRequests.js";
+import { NATIVE_TOKEN_ADDRESS, authTokenPayload } from "@thruputchain/protocol";
+import { fixedBytes } from "@thruputchain/xdr";
 
 const address = contractAddress(new Uint8Array(32).fill(0x11));
 const testNetworkHash = networkHash(sha256Hash(new Uint8Array(32)));
@@ -743,5 +749,140 @@ describe("local wallet submission evidence", () => {
     expect(error.cause).toBe(reason);
     expect(onSigned).not.toHaveBeenCalled();
     expect(submit).not.toHaveBeenCalled();
+  });
+});
+
+describe("wallet call authorization", () => {
+  const spender = contractAddress(new Uint8Array(32).fill(0x66));
+  const gasLimit = gasAmount(1_000_000n);
+  // A minted native-token permit, or a token that an earlier call returns.
+  const spend = (grant?: ReturnType<typeof returnedToken>) =>
+    ERC20Permit.v0_1.transferFromSigned.call({
+      address: NATIVE_TOKEN_ADDRESS,
+      gasLimit,
+      args: {
+        grant:
+          grant ?? mintToken(NATIVE_TOKEN_ADDRESS, { spender, amount: 5n }),
+        receiver: address,
+        amount: 5n,
+      },
+    });
+  const issue = () =>
+    SignedOp.v0_1.executeSignedOp.call({
+      address: spender,
+      gasLimit,
+      args: {
+        op: { block_expiry_height: 100n, nonce: 1n, body: new Uint8Array() },
+        signature: fixedBytes(new Uint8Array(64), 64),
+      },
+    });
+
+  // Capture the signed root in the persistence hook, which stops before submission.
+  async function submittedRoot(
+    run: (wallet: ReturnType<typeof createWalletClient>) => Promise<unknown>,
+  ) {
+    const client = await createThruputClient({
+      transport: new MockTransport(),
+    });
+    const send = vi.spyOn(client, "sendTransaction");
+    let signedTransaction: Uint8Array | undefined;
+    const wallet = createWalletClient({
+      client,
+      account: createPubkeyAccount({ signer: signer() }),
+      networkHash: testNetworkHash,
+      onSigned: (evidence) => {
+        signedTransaction = evidence.signedTransaction;
+        throw new Error("stop");
+      },
+    });
+    await expect(run(wallet)).rejects.toMatchObject({
+      code: "transactionNotSubmitted",
+    });
+    expect(send).not.toHaveBeenCalled();
+    return describeDefaultWalletRequests(
+      deserialize(signedTransaction!, codec.SignedTransaction).tx.invocation,
+    );
+  }
+
+  it("mints a grant for a single call", async () => {
+    const requests = await submittedRoot((wallet) =>
+      wallet.executeCallsAndWait({ calls: [spend()], gasLimit }),
+    );
+    expect(requests).toMatchObject({
+      mints: [
+        { kind: "decoded", node: { consumer_address: NATIVE_TOKEN_ADDRESS } },
+      ],
+      calls: [{ tokens: [{ case: "Minted", value: [0n] }] }],
+    });
+  });
+
+  it("forwards a returned token and a grant in a batch", async () => {
+    const producer = issue();
+    const requests = await submittedRoot((wallet) =>
+      wallet.executeCallsAndWait({
+        calls: [producer, spend(returnedToken(producer)), spend()],
+        gasLimit,
+      }),
+    );
+    expect(requests).toMatchObject({
+      mints: [{ kind: "decoded" }],
+      calls: [
+        { tokens: [] },
+        { tokens: [{ case: "Returned", value: { call: 0n, index: 0n } }] },
+        { tokens: [{ case: "Minted", value: [0n] }] },
+      ],
+    });
+  });
+
+  it("keeps raw authorization for a single invocation", async () => {
+    const requests = await submittedRoot((wallet) =>
+      wallet.executeAndWait({
+        invocation: invocation(),
+        gasLimit,
+        authorization: {
+          mints: [
+            {
+              consumer_address: address,
+              payload: authTokenPayload(Uint8Array.of(3)),
+              child_nodes: [],
+            },
+          ],
+          tokens: [{ case: "Minted", value: [0n] }],
+        },
+      }),
+    );
+    expect(requests).toMatchObject({
+      mints: [{ kind: "decoded", node: { payload: Uint8Array.of(3) } }],
+      calls: [{ tokens: [{ case: "Minted", value: [0n] }] }],
+    });
+  });
+
+  it("refuses grants through an adapter that does not support them", async () => {
+    const client = await createThruputClient({
+      transport: new MockTransport(),
+    });
+    const send = vi.spyOn(client, "sendTransaction");
+    const custom = defineWalletInvocationAdapter({
+      createRootInvocation: (accountAddress) => invocation(accountAddress),
+    });
+    for (const invocationAdapter of [devWalletAdapter, custom]) {
+      const wallet = createWalletClient({
+        client,
+        account: account(),
+        networkHash: testNetworkHash,
+        invocationAdapter,
+      });
+      await expect(
+        wallet.executeCallsAndWait({ calls: [spend()], gasLimit }),
+      ).rejects.toThrow("does not support token authorization");
+      await expect(async () =>
+        wallet.prepareExecution({
+          invocation: invocation(),
+          gasLimit,
+          authorization: { mints: [], tokens: [] },
+        }),
+      ).rejects.toThrow("does not support token authorization");
+    }
+    expect(send).not.toHaveBeenCalled();
   });
 });

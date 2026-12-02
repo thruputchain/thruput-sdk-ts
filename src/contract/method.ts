@@ -281,7 +281,10 @@ export interface ContractViewRequest<TResult = unknown, TException = unknown> {
 /** An invocation retaining its return and exception decoders. */
 export interface ContractCall<TResult = unknown, TException = unknown> {
   readonly invocation: Invocation;
-  /** Authorization in ABI order, compiled by the wallet alongside calldata. */
+  /**
+   * Grants and returned-token references in ABI order. Pass the complete call
+   * to `executeCallsAndWait`; passing only `invocation` drops them.
+   */
   readonly authorization?: readonly ContractCallToken[];
   readonly method: Pick<
     ContractMethod<never, TResult, TException>,

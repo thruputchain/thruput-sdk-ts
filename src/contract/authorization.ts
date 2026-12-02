@@ -64,6 +64,7 @@ export type AuthorizedCallArgs<T> =
 /**
  * Specify the consumer and payload of a grant, including any nested grants.
  * Each SignedToken position that holds this descriptor mints its own grant.
+ * The consumer must check the minter: for a wallet grant, the wallet account.
  */
 export function mintToken<T>(
   consumer: ContractAddress,
@@ -77,11 +78,19 @@ export function mintTokenFromNode(node: AuthTokenNode): EncodedMintedToken {
   return { kind: "encodedMintedToken", node: snapshotAuthTokenNode(node) };
 }
 
-/** Reference the sole token returned by a call whose ABI returns SignedToken. */
+/**
+ * Reference the sole token returned by a call whose ABI returns SignedToken.
+ * The batch must contain this exact call object once, before the consumer;
+ * a copy of the call is a different call.
+ */
 export function returnedToken<T>(
   call: ContractCall<SignedToken<T>>,
 ): ReturnedToken<unknown extends T ? never : T>;
-/** Reference an output by its position in the runtime's returned token list. */
+/**
+ * Reference an output by its position in the runtime's returned token list.
+ * The client cannot check the position or the token type; the runtime rejects
+ * a position past the call's returned tokens.
+ */
 export function returnedToken(call: ContractCall, index: number): ReturnedToken;
 export function returnedToken(
   call: ContractCall,
@@ -149,6 +158,10 @@ function encodeGrant(
     );
   const children: AuthTokenNode[] = [];
   const writer = new SignedTokenWriter((child, codec) => {
+    if (tokenKind(child) === "returnedToken")
+      throw new TypeError(
+        "A grant payload accepts only mint descriptors, not a returned token",
+      );
     checkChildren(children.length + 1);
     children.push(encodeGrant(mintDescriptor(child), codec, depth + 1));
   });

@@ -167,6 +167,29 @@ describe("wallet call authorization", () => {
     ).toThrow("only be forwarded once");
   });
 
+  it("rejects placeholders and returned tokens inside a grant", () => {
+    expect(() =>
+      method.call({
+        address: target,
+        gasLimit,
+        // @ts-expect-error A placeholder is not a grant.
+        args: { a: signedToken(), b: mintToken(target, 6n) },
+      }),
+    ).toThrow("require a mint or a returned-token reference");
+    const producer = issue();
+    expect(() =>
+      method.call({
+        address: target,
+        gasLimit,
+        args: {
+          // @ts-expect-error A grant cannot contain a returned token.
+          a: mintToken(target, [7n, returnedToken(producer)] as const),
+          b: mintToken(target, 6n),
+        },
+      }),
+    ).toThrow("accepts only mint descriptors");
+  });
+
   it("mints one grant for each position that holds a descriptor", () => {
     const grant = mintToken(target, 6n);
     const first = method.call({

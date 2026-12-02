@@ -406,16 +406,13 @@ export function createWalletClient<
       { ...wait, expectedNetworkHash: signingNetworkHash },
     );
   }
-  function createRootInvocation(request: PrepareExecutionRequest) {
-    if (
-      request.authorization !== undefined &&
-      !invocationAdapter?.supportsAuthorization
-    )
+  function createRootInvocation(
+    adapter: WalletInvocationAdapter,
+    request: PrepareExecutionRequest,
+  ) {
+    if (request.authorization !== undefined && !adapter.supportsAuthorization)
       throw new Error("Wallet adapter does not support token authorization");
-    return invocationAdapter!.createRootInvocation(
-      account.address,
-      request as never,
-    );
+    return adapter.createRootInvocation(account.address, request as never);
   }
   const execution = invocationAdapter
     ? {
@@ -434,7 +431,7 @@ export function createWalletClient<
             );
           const invocation =
             calls.length === 1
-              ? createRootInvocation({
+              ? createRootInvocation(invocationAdapter, {
                   ...request,
                   invocation: invocations[0]!,
                   ...(authorization && {
@@ -471,7 +468,7 @@ export function createWalletClient<
         prepareExecution: (request: PrepareExecutionRequest) =>
           prepareTransaction(client, account, {
             ...request,
-            invocation: createRootInvocation(request),
+            invocation: createRootInvocation(invocationAdapter, request),
           }),
         execute: (request: PrepareExecutionRequest) =>
           sendInvocation(
@@ -480,7 +477,7 @@ export function createWalletClient<
             signingNetworkHash,
             {
               ...request,
-              invocation: createRootInvocation(request),
+              invocation: createRootInvocation(invocationAdapter, request),
             },
             { onSigned },
           ),
@@ -491,7 +488,7 @@ export function createWalletClient<
           const result = await sendAndObserve(
             {
               ...request,
-              invocation: createRootInvocation(request),
+              invocation: createRootInvocation(invocationAdapter, request),
             },
             wait,
           );
