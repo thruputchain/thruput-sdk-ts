@@ -581,8 +581,8 @@ export function createProviderWalletClient(
       const transaction = toHex0x(serialize(input, codec.Transaction));
       const snapshot = parseTransactionHex(transaction);
       assertWalletTransaction(snapshot, account);
-      assertTokenAuthorization(snapshot.invocation);
       approved = undefined;
+      assertTokenAuthorization(snapshot.invocation);
       await checkSession();
       // Do not show the wallet prompt for a transaction the caller cancelled.
       signal?.throwIfAborted();

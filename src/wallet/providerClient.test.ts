@@ -672,6 +672,32 @@ describe("provider atomic batches", () => {
       wallet.dispose();
     });
 
+    it("retires the previous approval when it refuses a transaction with grants", async () => {
+      const { client, provider, wallet, request } = await setup();
+      const capable = createProviderWalletClient({
+        client,
+        account,
+        networkHash,
+        provider: {
+          ...provider,
+          supportedMethods: ["getCapabilities", "tokenAuthorization"],
+        },
+      });
+      const withGrants = await capable.prepareExecution(withGrant());
+      capable.dispose();
+      const approved = await wallet.signTransaction(
+        await wallet.prepareExecution(execution),
+      );
+      await expect(wallet.signTransaction(withGrants)).rejects.toMatchObject(
+        unsupported,
+      );
+      await expect(wallet.submitTransaction(approved)).rejects.toMatchObject({
+        code: "walletUnauthorized",
+      });
+      expect(methodCalls(request, "submitTransaction")).toHaveLength(0);
+      wallet.dispose();
+    });
+
     it("keeps every grant and reference for a provider that announces support", async () => {
       const { client, provider, request } = await setup();
       const wallet = createProviderWalletClient({
