@@ -93,10 +93,13 @@ export interface ProviderExecutionOptions {
 
 /** Typed calls executed atomically through DefaultWallet. */
 export interface ExecuteCallsRequest<T extends readonly ContractCall[]> {
+  /** Typed calls. Their `SignedToken` arguments are the only source of grants. */
   calls: T;
   gasLimit: GasAmount;
   contractsToDeploy?: PrepareExecutionRequest["contractsToDeploy"];
   expiryBlocks?: bigint;
+  /** Not accepted: grants come only from the calls' arguments. */
+  authorization?: never;
 }
 
 /** External wallet binding. Network hash uses unprefixed, case-sensitive base58. */
@@ -849,22 +852,22 @@ export function createProviderWalletClient(
         () => {
           if (calls.length === 0)
             throw new RangeError("Execution requires at least one call");
+          // Set authorization even when it is undefined, so that no field
+          // from the input can add grants that the calls do not declare.
           const authorization = compileCallAuthorization(calls);
           return calls.length === 1
             ? base.prepareExecution({
                 ...input,
                 invocation: calls[0]!.invocation,
-                ...(authorization && {
-                  authorization: {
-                    mints: authorization.mints,
-                    tokens: authorization.tokens[0]!,
-                  },
-                }),
+                authorization: authorization && {
+                  mints: authorization.mints,
+                  tokens: authorization.tokens[0]!,
+                },
               })
             : base.prepareBatchExecution({
                 ...input,
                 invocations: calls.map((call) => call.invocation),
-                ...(authorization && { authorization }),
+                authorization,
               });
         },
         controls,

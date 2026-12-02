@@ -424,6 +424,8 @@ export function createWalletClient<
           if (calls.length === 0)
             throw new RangeError("Execution requires at least one call");
           const invocations = calls.map((call) => call.invocation);
+          // Set authorization even when it is undefined, so that no field
+          // from the request can add grants that the calls do not declare.
           const authorization = compileCallAuthorization(calls);
           if (authorization && !invocationAdapter.supportsAuthorization)
             throw new Error(
@@ -434,17 +436,15 @@ export function createWalletClient<
               ? createRootInvocation(invocationAdapter, {
                   ...request,
                   invocation: invocations[0]!,
-                  ...(authorization && {
-                    authorization: {
-                      mints: authorization.mints,
-                      tokens: authorization.tokens[0]!,
-                    },
-                  }),
+                  authorization: authorization && {
+                    mints: authorization.mints,
+                    tokens: authorization.tokens[0]!,
+                  },
                 })
               : invocationAdapter.createBatchRootInvocation?.(account.address, {
                   ...request,
                   invocations,
-                  ...(authorization && { authorization }),
+                  authorization,
                 });
           if (!invocation)
             throw new Error("Wallet adapter does not support atomic batches");

@@ -35,6 +35,7 @@ import {
   type WalletExecutionRequest,
 } from "./invocationAdapter.js";
 import { ed25519Of } from "../testing/signatures.js";
+import { ERC20 } from "../contracts/erc20.js";
 import { ERC20Permit } from "../contracts/erc20_permit.js";
 import { SignedOp } from "../contracts/signed_op.js";
 import { mintToken, returnedToken } from "../contract/authorization.js";
@@ -832,6 +833,37 @@ describe("wallet call authorization", () => {
         { tokens: [{ case: "Minted", value: [0n] }] },
       ],
     });
+  });
+
+  it("takes grants only from the typed calls", async () => {
+    // Raw execution options spread into a typed request, as an app might.
+    const rawOptions = {
+      authorization: {
+        mints: [
+          {
+            consumer_address: address,
+            payload: authTokenPayload(Uint8Array.of(3)),
+            child_nodes: [],
+          },
+        ],
+        tokens: [{ case: "Minted", value: [0n] }],
+      },
+    } as object;
+    const transfer = () =>
+      ERC20.v0_1.transfer.call({
+        address: NATIVE_TOKEN_ADDRESS,
+        gasLimit,
+        args: { receiver: address, amount: 1n },
+      });
+    for (const calls of [[transfer()], [transfer(), transfer()]]) {
+      const requests = await submittedRoot((wallet) =>
+        wallet.executeCallsAndWait({ ...rawOptions, calls, gasLimit }),
+      );
+      expect(requests).toMatchObject({
+        mints: [],
+        calls: calls.map(() => ({ tokens: [] })),
+      });
+    }
   });
 
   it("keeps raw authorization for a single invocation", async () => {

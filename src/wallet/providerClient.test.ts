@@ -14,6 +14,7 @@ import {
   serialize,
   sha256Hash,
   toHex,
+  type Invocation,
   type SignedTransaction,
 } from "@thruputchain/protocol";
 import { assert, describe, expect, it, vi } from "vitest";
@@ -46,6 +47,7 @@ import { defaultWalletAdapter } from "./invocationAdapter.js";
 import { prepareContractDeployment } from "./deployment.js";
 import { isThruputError, type ThruputError } from "../errors/thruputError.js";
 import { DefaultWallet } from "../contracts/default_wallet.js";
+import { ERC20 } from "../contracts/erc20.js";
 import { ERC20Permit } from "../contracts/erc20_permit.js";
 import { mintToken } from "../contract/authorization.js";
 import { describeDefaultWalletRequests } from "../actions/public/decodeWalletRequests.js";
@@ -669,6 +671,50 @@ describe("provider atomic batches", () => {
         unsupported,
       );
       expect(request).not.toHaveBeenCalled();
+      wallet.dispose();
+    });
+
+    it("takes grants only from the typed calls", async () => {
+      const { client, provider } = await setup();
+      const wallet = createProviderWalletClient({
+        client,
+        account,
+        networkHash,
+        provider: {
+          ...provider,
+          supportedMethods: ["getCapabilities", "tokenAuthorization"],
+        },
+      });
+      // Raw execution options spread into a typed request, as an app might.
+      const rawOptions = { authorization: withGrant().authorization } as object;
+      const transfer = () =>
+        ERC20.v0_1.transfer.call({
+          address: NATIVE_TOKEN_ADDRESS,
+          gasLimit: gasAmount(1000n),
+          args: {
+            receiver: contractAddress(new Uint8Array(32).fill(8)),
+            amount: 1n,
+          },
+        });
+      for (const calls of [[transfer()], [transfer(), transfer()]]) {
+        let root: Invocation | undefined;
+        await wallet
+          .executeCallsAndWait(
+            { ...rawOptions, calls, gasLimit: gasAmount(5000n) },
+            {
+              onSigned: (pending) => {
+                root = parseSignedTransactionHex(pending.signedTransaction).tx
+                  .invocation;
+                throw new Error("stop");
+              },
+            },
+          )
+          .catch(() => undefined);
+        expect(describeDefaultWalletRequests(root!)).toMatchObject({
+          mints: [],
+          calls: calls.map(() => ({ tokens: [] })),
+        });
+      }
       wallet.dispose();
     });
 
