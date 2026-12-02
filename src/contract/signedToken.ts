@@ -32,8 +32,11 @@ export function isSignedToken(value: unknown): value is SignedToken {
 }
 
 /**
- * Codec for a signed-token position: writes and reads nothing, since the
- * token's handle never travels in calldata or return data.
+ * Codec for a signed-token position. It writes and reads no bytes, since the
+ * token's handle never travels in calldata or return data. Given a
+ * {@link SignedTokenWriter}, it passes the value and `payloadCodec`, the
+ * codec of the token's payload type if the spec declares one, to the writer's
+ * collector, in the order the arguments encode.
  */
 export function signedTokenCodec(
   payloadCodec?: () => XdrCodec<unknown>,

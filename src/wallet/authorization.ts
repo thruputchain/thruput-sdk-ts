@@ -19,17 +19,20 @@ export interface WalletBatchAuthorization {
   readonly tokens: readonly (readonly WalletTokenRef[])[];
 }
 
-const MAX_MINTS = 16;
-const MAX_CALL_TOKENS = 64;
+const MAX_DEFAULT_WALLET_MINTS = 16;
+const MAX_DEFAULT_WALLET_CALL_TOKENS = 64;
 
 /** @internal Resolve typed descriptors to a single wallet request. */
 export function compileCallAuthorization(
   calls: readonly ContractCall[],
 ): WalletBatchAuthorization | undefined {
   if (!calls.some((call) => call.authorization?.length)) return undefined;
+  // A returned token names its producer by object, so the producer must
+  // appear exactly once.
   const positions = new Map<ContractCall, number>();
+  const repeated = new Set<ContractCall>();
   for (const [index, call] of calls.entries()) {
-    if (positions.has(call)) positions.set(call, -1);
+    if (positions.has(call)) repeated.add(call);
     else positions.set(call, index);
   }
   const mints: AuthTokenNode[] = [];
@@ -40,7 +43,7 @@ export function compileCallAuthorization(
         return { case: "Minted", value: [BigInt(mints.length - 1)] };
       }
       const source = positions.get(token.call);
-      if (source === undefined || source < 0 || source >= index)
+      if (source === undefined || repeated.has(token.call) || source >= index)
         throw new Error(
           "A returned token must name one earlier call in the batch",
         );
@@ -60,9 +63,11 @@ export function encodeWalletAuthorization(
 ): { mints: Uint8Array[]; tokens: WalletTokenRef[][] } {
   if (
     !Array.isArray(authorization.mints) ||
-    authorization.mints.length > MAX_MINTS
+    authorization.mints.length > MAX_DEFAULT_WALLET_MINTS
   )
-    throw new RangeError(`DefaultWallet supports at most ${MAX_MINTS} mints`);
+    throw new RangeError(
+      `DefaultWallet supports at most ${MAX_DEFAULT_WALLET_MINTS} mints`,
+    );
   if (
     !Array.isArray(authorization.tokens) ||
     authorization.tokens.length !== count
@@ -75,9 +80,9 @@ export function encodeWalletAuthorization(
     serialize(snapshotAuthTokenNode(mint), codec.AuthTokenNode),
   );
   const tokens = Array.from(authorization.tokens, (refs, call) => {
-    if (!Array.isArray(refs) || refs.length > MAX_CALL_TOKENS)
+    if (!Array.isArray(refs) || refs.length > MAX_DEFAULT_WALLET_CALL_TOKENS)
       throw new RangeError(
-        `DefaultWallet supports at most ${MAX_CALL_TOKENS} tokens per call`,
+        `DefaultWallet supports at most ${MAX_DEFAULT_WALLET_CALL_TOKENS} tokens per call`,
       );
     return Array.from(refs, (ref: WalletTokenRef) => {
       const snapshot = validateReference(ref, call, mints.length);
@@ -96,8 +101,8 @@ export function encodeWalletAuthorization(
 
 function validateReference(
   ref: WalletTokenRef,
-  call: number,
-  mints: number,
+  callIndex: number,
+  mintCount: number,
 ): WalletTokenRef {
   if (
     ref?.case === "Minted" &&
@@ -105,7 +110,7 @@ function validateReference(
     ref.value.length === 1
   ) {
     const [index] = ref.value;
-    if (typeof index === "bigint" && index >= 0n && index < BigInt(mints))
+    if (typeof index === "bigint" && index >= 0n && index < BigInt(mintCount))
       return { case: "Minted", value: [index] };
   }
   if (ref?.case === "Returned" && ref.value) {
@@ -113,7 +118,7 @@ function validateReference(
     if (
       typeof source === "bigint" &&
       source >= 0n &&
-      source < BigInt(call) &&
+      source < BigInt(callIndex) &&
       typeof index === "bigint" &&
       index >= 0n &&
       index <= 0xffff_ffffn

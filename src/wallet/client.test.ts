@@ -4,6 +4,8 @@ import {
   codec,
   deserialize,
   AuthClaimType,
+  NATIVE_TOKEN_ADDRESS,
+  authTokenPayload,
   bitMap,
   blockHeight,
   calldata,
@@ -38,9 +40,8 @@ import { ed25519Of } from "../testing/signatures.js";
 import { ERC20 } from "../contracts/erc20.js";
 import { ERC20Permit } from "../contracts/erc20_permit.js";
 import { SignedOp } from "../contracts/signed_op.js";
-import { mintToken, returnedToken } from "../contract/authorization.js";
+import { mintToken, returnedToken } from "../contract/index.js";
 import { describeDefaultWalletRequests } from "../actions/public/decodeWalletRequests.js";
-import { NATIVE_TOKEN_ADDRESS, authTokenPayload } from "@thruputchain/protocol";
 import { fixedBytes } from "@thruputchain/xdr";
 
 const address = contractAddress(new Uint8Array(32).fill(0x11));

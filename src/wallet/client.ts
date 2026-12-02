@@ -410,8 +410,7 @@ export function createWalletClient<
     adapter: WalletInvocationAdapter,
     request: PrepareExecutionRequest,
   ) {
-    if (request.authorization !== undefined && !adapter.supportsAuthorization)
-      throw new Error("Wallet adapter does not support token authorization");
+    assertSupportsAuthorization(adapter, request.authorization);
     return adapter.createRootInvocation(account.address, request as never);
   }
   const execution = invocationAdapter
@@ -427,10 +426,7 @@ export function createWalletClient<
           // Set authorization even when it is undefined, so that no field
           // from the request can add grants that the calls do not declare.
           const authorization = compileCallAuthorization(calls);
-          if (authorization && !invocationAdapter.supportsAuthorization)
-            throw new Error(
-              "Wallet adapter does not support token authorization",
-            );
+          assertSupportsAuthorization(invocationAdapter, authorization);
           const invocation =
             calls.length === 1
               ? createRootInvocation(invocationAdapter, {
@@ -506,4 +502,13 @@ export function createWalletClient<
   ) as WalletClient<TClient, TAccount>;
   Object.defineProperty(wallet, walletClientMarker, { value: true });
   return wallet;
+}
+
+/** Refuse grants for an adapter that does not declare it supports them. */
+function assertSupportsAuthorization(
+  adapter: WalletInvocationAdapter,
+  authorization: unknown,
+): void {
+  if (authorization !== undefined && !adapter.supportsAuthorization)
+    throw new Error("Wallet adapter does not support token authorization");
 }

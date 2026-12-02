@@ -157,12 +157,12 @@ export type ContractCallToken = EncodedMintedToken | TokenReference;
 export function callAuthorizationWriter(
   tokens: ContractCallToken[],
 ): SignedTokenWriter {
-  return new SignedTokenWriter((value, codec) => {
+  return new SignedTokenWriter((value, payloadCodec) => {
     if (tokenKind(value) === "returnedToken") {
       const ref = value as TokenReference;
       tokens.push(returnedToken(ref.call, ref.index));
     } else {
-      const node = encodeGrant(mintDescriptor(value), codec);
+      const node = encodeGrant(mintDescriptor(value), payloadCodec);
       tokens.push({ kind: "encodedMintedToken", node });
     }
   });
