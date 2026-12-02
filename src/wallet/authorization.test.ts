@@ -21,6 +21,7 @@ import {
   type ContractType,
   type FixedArray,
   type SignedToken,
+  type TokenReference,
 } from "../contract/index.js";
 import {
   ERC20Permit,
@@ -395,6 +396,12 @@ declare const consumeOpaque: ContractMethod<
   void,
   never
 >;
+type NestedGrant = { child: SignedToken<bigint> };
+declare const consumeNested: ContractMethod<
+  { grant: SignedToken<NestedGrant> },
+  void,
+  never
+>;
 
 /**
  * Compile-time checks: `npm run typecheck` fails if one breaks. The function
@@ -430,6 +437,11 @@ export function authorizationTypeChecks() {
   spend(returnedToken(permit, 0));
   // An opaque position accepts any returned token.
   consumeOpaque.call({ ...options, args: { grant: returnedToken(permit) } });
+  // A reference whose type was discarded fits only an opaque argument.
+  const reference: TokenReference = returnedToken(permit);
+  consumeOpaque.call({ ...options, args: { grant: reference } });
+  // @ts-expect-error A plain TokenReference has lost its payload type.
+  spend(reference);
 
   // A minted payload is checked against the argument's type.
   spend(mintToken(target, { spender: target, amount: 1n }));
@@ -442,9 +454,31 @@ export function authorizationTypeChecks() {
     ...options,
     args: { grant: mintToken(target, { case: "Note", value: ["hi"] }) },
   });
-  // A grant built before the call names its payload type.
+  // A grant built before the call names its payload type, and then fits only
+  // an argument of exactly that type.
   const named = mintToken<PermitGrant>(target, { spender: target, amount: 1n });
   spend(named);
+  ERC20Permit.v0_1.increaseAllowanceSigned.call({
+    ...options,
+    args: { grant: named },
+  });
+  ERC20Permit.v0_1.deleteAllowanceSigned.call({
+    ...options,
+    // @ts-expect-error A PermitGrant grant is not a DeleteAllowanceGrant.
+    args: { grant: named },
+  });
+  // A named grant takes descriptors in its nested SignedToken fields.
+  const nested = mintToken<NestedGrant>(target, {
+    child: mintToken(target, 4n),
+  });
+  consumeNested.call({ ...options, args: { grant: nested } });
+  const handBuilt = {
+    kind: "mintedToken",
+    consumer: target,
+    payload: { spender: target, amount: 1n },
+  } as const;
+  // @ts-expect-error Only mintToken makes a typed grant.
+  spend(handBuilt);
   const unnamed = mintToken(target, { spender: target, amount: 1n });
   // @ts-expect-error Without a position or a type, the payload is unknown.
   spend(unnamed);

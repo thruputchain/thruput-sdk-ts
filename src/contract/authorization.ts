@@ -9,11 +9,20 @@ import type { FixedArray, XdrCodec } from "@thruputchain/xdr";
 import type { ContractCall } from "./method.js";
 import { SignedTokenWriter, type SignedToken } from "./signedToken.js";
 
-/** Request that DefaultWallet mint a grant with a spec-encoded payload. */
+declare const grantPayloadType: unique symbol;
+
+/**
+ * Request that DefaultWallet mint a grant whose payload type is `T`, the
+ * spec's type. Make one with {@link mintToken}. It fits only a
+ * `SignedToken<T>` argument of exactly that type.
+ */
 export interface MintedToken<T> {
   readonly kind: "mintedToken";
   readonly consumer: ContractAddress;
-  readonly payload: T;
+  /** The payload, with mint descriptors in its SignedToken fields. */
+  readonly payload: MintPayload<T>;
+  /** Type only, never set. The function type makes `T` an exact match. */
+  readonly [grantPayloadType]: (payload: T) => T;
 }
 
 /** Request that DefaultWallet mint an explicitly encoded grant tree. */
@@ -21,8 +30,6 @@ export interface EncodedMintedToken {
   readonly kind: "encodedMintedToken";
   readonly node: AuthTokenNode;
 }
-
-declare const returnedTokenPayload: unique symbol;
 
 /** A token output of an earlier call in this batch: the call and the output's position. */
 export interface TokenReference {
@@ -32,14 +39,15 @@ export interface TokenReference {
 }
 
 /**
- * A {@link TokenReference} whose payload type is known to be `T`. It fits only
- * a `SignedToken<T>` argument of exactly that type, because the producer has
- * already encoded the payload. `ReturnedToken<never>` is unchecked: it fits any
- * SignedToken argument.
+ * A {@link TokenReference} from {@link returnedToken}, whose payload type is
+ * `T`. It fits only a `SignedToken<T>` argument of exactly that type, because
+ * the producer has already encoded the payload. `ReturnedToken<never>`, from an
+ * opaque producer or an explicit index, is unchecked: it fits any SignedToken
+ * argument. A plain `TokenReference` fits only an opaque argument.
  */
 export interface ReturnedToken<T = never> extends TokenReference {
   /** Type only, never set. The function type makes `T` an exact match. */
-  readonly [returnedTokenPayload]?: (payload: T) => T;
+  readonly [grantPayloadType]: (payload: T) => T;
 }
 
 /**
@@ -48,7 +56,7 @@ export interface ReturnedToken<T = never> extends TokenReference {
  */
 export type MintDescriptor<P> = unknown extends P
   ? EncodedMintedToken
-  : MintedToken<MintPayload<P>> | EncodedMintedToken;
+  : MintedToken<P> | EncodedMintedToken;
 
 /**
  * The returned tokens a `SignedToken<P>` position accepts: one of payload type
@@ -101,15 +109,16 @@ export type WithGrants<T, Mode extends "call" | "mint"> =
  * Each SignedToken position that holds this descriptor mints its own grant.
  * The consumer must check the minter: for a wallet grant, the wallet account.
  *
- * The payload is checked against the argument's payload type, so write the
- * descriptor in the argument, or name the type:
- * `mintToken<PermitGrant>(token, { spender, amount })`.
+ * `T` is the spec's payload type. In a call's arguments it comes from the
+ * argument. Name it when you build the descriptor first:
+ * `mintToken<PermitGrant>(token, { spender, amount })`. The descriptor then
+ * fits only a `SignedToken<PermitGrant>` argument.
  */
 export function mintToken<T>(
   consumer: ContractAddress,
-  payload: NoInfer<T>,
+  payload: NoInfer<MintPayload<T>>,
 ): MintedToken<T> {
-  return { kind: "mintedToken", consumer, payload };
+  return { kind: "mintedToken", consumer, payload } as MintedToken<T>;
 }
 
 /** Use a protocol grant node when its payload type is opaque or supplied separately. */
