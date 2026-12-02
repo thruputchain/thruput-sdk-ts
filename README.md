@@ -804,8 +804,9 @@ multiple or dynamic token outputs, use `returnedToken(call, index)` with the
 position in the runtime's returned token list.
 
 A descriptor fits only an argument of exactly its payload type. TypeScript
-checks a `mintToken` payload against the argument's type, so an extra or
-missing field is an error. Write the descriptor in the call's arguments, or
+checks a `mintToken` payload against the argument's type. For an inline
+payload object, it reports missing or extra fields; the encoder writes only the
+fields of the argument's type. Write the descriptor in the call's arguments, or
 name the type when you build it first:
 `mintToken<PermitGrant>(token, { spender, amount })`. A returned token takes
 its type from the producer, which has already encoded the payload. Tokens from
