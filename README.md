@@ -31,7 +31,7 @@ Packages, remove that override from your `.npmrc`.
 
 ## Usage
 
-This checkout pins RPC wire format **14.7.0** and works with any 14.x endpoint. Block queries require a compatible
+This checkout pins RPC wire format **14.8.0** and works with any 14.x endpoint. Block queries require a compatible
 RPC server and a node with the block-query index. RPC addresses, public keys,
 validator IDs and hashes use unprefixed, case-sensitive base58. Opaque payloads
 (including signed transactions, calldata, return data, storage keys, raw event
@@ -784,6 +784,26 @@ status always includes `blockHeight`, even when the receipt is not indexed yet.
 diagnostic with an `attemptBlockHeight` and `cause`. It may describe an earlier
 attempt, not the scheduler's current attempt. The standalone `recentFailure`
 status reports that diagnostic when the scheduler has no retained status.
+
+A `retry` or `dropped` status has an `error` tagged by `source`. From wire
+14.8.0, a `scheduler` or `executor` error can also have a `name`, for example
+`insufficientNativeTokens`. Check `source` before you read `name`; each
+source has its own names. A missing `name` means that the server has no name
+for that code, or that the server is older than 14.8.0. An unfamiliar name or
+source is an `UnsupportedRpcValue`. Read `name`, not `code`.
+
+```ts
+const status = await rpc.getTransactionStatus({ transactionHash });
+if (
+  !isUnsupportedRpcValue(status) &&
+  status.status === "dropped" &&
+  !isUnsupportedRpcValue(status.error) &&
+  status.error.source === "scheduler" &&
+  status.error.name === "insufficientNativeTokens"
+) {
+  // Add funds, then send the same signed bytes again before they expire.
+}
+```
 
 The observer reports statuses through `onStatus` and retains them on timeout.
 Once commitment is observed, later scheduler statuses cannot erase it. Failed
