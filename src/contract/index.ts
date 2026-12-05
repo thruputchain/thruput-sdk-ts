@@ -70,7 +70,12 @@ export {
   type FixedArray,
   type FixedBytes,
 } from "@thruputchain/xdr";
-export { isSignedToken, signedToken, type SignedToken } from "./signedToken.js";
+export {
+  isSignedToken,
+  signedToken,
+  type AnyOf,
+  type SignedToken,
+} from "./signedToken.js";
 export {
   mintToken,
   mintTokenFromNode,
@@ -81,6 +86,7 @@ export {
   type MintDescriptor,
   type MintPayload,
   type MintedToken,
+  type NarrowableToken,
   type ReturnedToken,
   type ReturnedTokenFor,
   type TokenReference,

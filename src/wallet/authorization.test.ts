@@ -20,6 +20,7 @@ import {
   mintTokenFromNode,
   returnedToken,
   signedToken,
+  type AnyOf,
   type AuthorizedCallArgs,
   type ContractMethod,
   type ContractType,
@@ -50,7 +51,7 @@ const gasLimit = gasAmount(500_000n);
 const uint: ContractType = { v: ContractTypeKind.U32 };
 const tokenType = (payload: ContractType): ContractType => ({
   v: ContractTypeKind.SignedToken,
-  signed_token_preimage: { preimage_type: payload },
+  signed_token_payload: payload,
 });
 
 const method = defineContractMethod<
@@ -79,7 +80,7 @@ const method = defineContractMethod<
 });
 
 function issue() {
-  return SignedOp.v0_1.executeSignedOp.call({
+  return SignedOp.v0_2.executeSignedOp.call({
     address: target,
     gasLimit,
     args: {
@@ -225,6 +226,7 @@ describe("wallet call authorization", () => {
         v: ContractTypeDefKind.TypeDefStruct,
         struct_def: {
           name,
+          type_params: [],
           fields: fields.map((field) => ({
             name: contractSpecString(field),
             ty: { v: ContractTypeKind.U64 },
@@ -233,7 +235,10 @@ describe("wallet call authorization", () => {
       };
       return {
         def,
-        token: tokenType({ v: ContractTypeKind.Named, named: name }),
+        token: tokenType({
+          v: ContractTypeKind.Named,
+          named: { name: name, args: [] },
+        }),
       };
     };
     const producerFee = fee("producer", ["amount", "fee"]);
@@ -275,6 +280,62 @@ describe("wallet call authorization", () => {
     expect(
       redeem(returnedToken(issue(producerFee), 0)).authorization,
     ).toHaveLength(1);
+  });
+
+  it("narrows a token of one of several payload types to the one an argument takes", () => {
+    const grantType = (declared: string): ContractType => ({
+      v: ContractTypeKind.Named,
+      named: {
+        name: {
+          crate_name: contractSpecString("thruput-erc20-permit-if"),
+          major: contractSpecString("0.1"),
+          module_path: contractSpecString("thruput_erc20_permit_if"),
+          declared: contractSpecString(declared),
+        },
+        args: [],
+      },
+    });
+    // A permit wallet's execute_signed_op mints one of two grant types.
+    const issuer = defineContractMethod<
+      void,
+      SignedToken<
+        AnyOf<{ DeleteAllowanceGrant: DeleteGrant; PermitGrant: PermitGrant }>
+      >,
+      never
+    >({
+      entrypoint: contractEntrypointID(new Uint8Array(8)),
+      args: [],
+      returnType: tokenType({
+        v: ContractTypeKind.AnyOf,
+        any_of: [grantType("DeleteAllowanceGrant"), grantType("PermitGrant")],
+      }),
+      throws: [],
+      codecs: createContractCodecContext([]),
+    });
+    const issued = issuer.call({ address: target, gasLimit });
+    const transfer = (
+      grant: AuthorizedCallArgs<{ grant: SignedToken<PermitGrant> }>["grant"],
+    ) =>
+      ERC20Permit.v0_1.transferFromSigned.call({
+        address: NATIVE_TOKEN_ADDRESS,
+        gasLimit,
+        args: { grant, receiver: target, amount: 1n },
+      });
+
+    expect(
+      transfer(returnedToken(issued).as("PermitGrant")).authorization,
+    ).toHaveLength(1);
+    // Narrowed to the other member, or not narrowed, the type differs.
+    const deleteGrant = returnedToken(issued).as("DeleteAllowanceGrant");
+    expect(() => transfer(deleteGrant as never)).toThrow(
+      "The returned token's payload type differs from the payload type this argument takes",
+    );
+    expect(() => transfer(returnedToken(issued) as never)).toThrow(
+      "payload type differs",
+    );
+    expect(() => returnedToken(issued).as("Missing" as never)).toThrow(
+      'no member named "Missing"',
+    );
   });
 
   it("mints one grant for each position that holds a descriptor", () => {
@@ -325,7 +386,7 @@ describe("wallet call authorization", () => {
           publicName: "grant",
           type: {
             v: ContractTypeKind.SignedToken,
-            signed_token_preimage: { preimage_type: null },
+            signed_token_payload: { v: ContractTypeKind.Opaque },
           },
         },
       ],
@@ -448,6 +509,14 @@ describe("wallet call authorization", () => {
 });
 
 type PermitGrant = thruput_erc20_permit_if.v0_1.PermitGrant;
+type DeleteGrant = thruput_erc20_permit_if.v0_1.DeleteAllowanceGrant;
+declare const issueGrant: ContractMethod<
+  void,
+  SignedToken<
+    AnyOf<{ DeleteAllowanceGrant: DeleteGrant; PermitGrant: PermitGrant }>
+  >,
+  never
+>;
 type Request =
   | { case: "Pay"; value: [bigint] }
   | { case: "Note"; value: [string] };
@@ -497,8 +566,16 @@ export function authorizationTypeChecks() {
     // @ts-expect-error A PermitGrant token is not a DeleteAllowanceGrant.
     args: { grant: returnedToken(permit) },
   });
+  // A token of one of several types fits only once narrowed to the member
+  // the argument takes.
+  const grant = issueGrant.call(options);
+  spend(returnedToken(grant).as("PermitGrant"));
+  // @ts-expect-error A token not yet narrowed is not a PermitGrant.
+  spend(returnedToken(grant));
+  // @ts-expect-error The token's payload types name no such member.
+  returnedToken(grant).as("Missing");
   // Unchecked references fit any position: an opaque producer, or an index.
-  const issued = SignedOp.v0_1.executeSignedOp.call({
+  const issued = SignedOp.v0_2.executeSignedOp.call({
     ...options,
     args: {
       op: { block_expiry_height: 1n, nonce: 1n, body: new Uint8Array() },
@@ -507,6 +584,8 @@ export function authorizationTypeChecks() {
   });
   spend(returnedToken(issued));
   spend(returnedToken(permit, 0));
+  // @ts-expect-error An unchecked token has no payload types to narrow.
+  returnedToken(permit, 0).as("PermitGrant");
   // An opaque position accepts any returned token.
   consumeOpaque.call({ ...options, args: { grant: returnedToken(permit) } });
   // A reference whose type was discarded fits only an opaque argument.

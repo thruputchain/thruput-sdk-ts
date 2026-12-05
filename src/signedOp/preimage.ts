@@ -6,6 +6,7 @@ import type {
 import { CxsWriter, codec } from "@thruputchain/protocol";
 import {
   codec as contractSpecCodec,
+  type ContractType,
   type ContractTypeDef,
 } from "@thruputchain/contract-spec";
 import { SIGNED_OP } from "../derivation/domainSeparator.js";
@@ -22,6 +23,12 @@ export interface SignedOperationPreimage {
    * payload type is never a signature over another with the same encoding.
    */
   readonly typeDef: ContractTypeDef;
+  /**
+   * The reference to the payload type, with its type arguments. Every
+   * instance of a generic type shares one definition, so without it a
+   * signature for `Request<A>` would also be one for `Request<B>`.
+   */
+  readonly type: ContractType;
   /** Last block height (inclusive) at which the operation may execute. */
   readonly blockExpiryHeight: BlockHeight;
   /**
@@ -38,7 +45,7 @@ export interface SignedOperationPreimage {
  *
  * ```text
  * cxs(DomainSeparator("SignedOp")) || network || verifyingContract
- *     || cxs(typeDef) || cxs(uniquifier) || body
+ *     || cxs(typeDef) || cxs(type) || cxs(uniquifier) || body
  * ```
  *
  * where `cxs(uniquifier)` is `cxs(blockExpiryHeight) || cxs(nonce)`: the
@@ -59,6 +66,7 @@ export function signedOperationPreimage(
   writer.writeFixedOpaque(preimage.network, 32);
   writer.writeFixedOpaque(preimage.verifyingContract, 32);
   contractSpecCodec.ContractTypeDef.encode(writer, preimage.typeDef);
+  contractSpecCodec.ContractType.encode(writer, preimage.type);
   codec.Uniquifier.encode(writer, {
     block_expiry_height: preimage.blockExpiryHeight,
     nonce: preimage.nonce,

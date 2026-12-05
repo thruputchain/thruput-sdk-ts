@@ -23,7 +23,7 @@ describe("hashContract", () => {
     // Independently checked with plain SHA-256 over the big-endian words
     // (3, len(artifact)), the deployed v7 Counter fixture, and XDR zero padding.
     expect(toHex(contractHash)).toBe(
-      "0799533b00916a5b7b32823664f15ed6123c4a4f787ca2b5bb822816a4a39ff0",
+      "0e56a411e36c44af842f0a06267dbc9acc7cacb231b01ec9afee66e6e578717b",
     );
 
     const address = deriveContractAddress(
@@ -33,7 +33,7 @@ describe("hashContract", () => {
     );
     // Independently checked as SHA-256 over deployer, nonce and contract hash.
     expect(toHex(address)).toBe(
-      "2c671399c80ef070eee797fe2f93e9ac85e35bdb199972f9142e6108e8fcf2e0",
+      "c8e7a154c5b2c24458219bee2c7d31721267016db24ec4c13a9531ea09355cbd",
     );
   });
 });

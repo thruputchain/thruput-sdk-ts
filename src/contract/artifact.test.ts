@@ -21,7 +21,7 @@ const spec = new Uint8Array(
 // size at 48.
 const headerBytes = 120;
 const codeSizeOffset = 44;
-function artifact(schema = 1, metadata = spec) {
+function artifact(schema = 2, metadata = spec) {
   const body = new XdrWriter();
   body.writeUint32(BigInt(schema));
   body.writeVarOpaque(metadata, metadata.length);
@@ -69,14 +69,15 @@ describe("authenticated embedded specs", () => {
     const result = inspect(artifact());
     expect(result).toEqual({
       kind: "spec",
-      schemaVersion: 1,
+      schemaVersion: 2,
       spec: deserialize(spec, specCodec.ContractSpec),
     });
   });
   it("preserves unsupported schemas and distinguishes absent specs", () => {
-    expect(inspect(artifact(2))).toEqual({
+    // Schema 1, the format before generic types, is preserved unread.
+    expect(inspect(artifact(1))).toEqual({
       kind: "unsupportedSchema",
-      schemaVersion: 2,
+      schemaVersion: 1,
       bytes: spec,
     });
     expect(inspect(withExtensions([]))).toEqual({ kind: "absent" });
@@ -117,7 +118,7 @@ describe("authenticated embedded specs", () => {
   });
   it("rejects malformed section bounds even when their hash matches", () => {
     expect(() => inspect(artifact().slice(0, -1))).toThrow();
-    expect(() => inspect(artifact(1, new Uint8Array()))).toThrow();
+    expect(() => inspect(artifact(2, new Uint8Array()))).toThrow();
     // Overflow the code size, then the initial-memory size that follows it.
     for (const offset of [codeSizeOffset, codeSizeOffset + 4]) {
       const overflow = artifact();
@@ -192,7 +193,7 @@ describe("authenticated embedded specs", () => {
     );
     expect(inspect(bytes)).toEqual({ kind: "absent" });
   });
-  it("reads the spec from the v7 Counter artifact built by CLI 0.47.0", () => {
+  it("reads the spec from the v7 Counter artifact", () => {
     const bytes = new Uint8Array(
       readFileSync(
         new URL("../../examples/fixtures/counter.rv32a", import.meta.url),
@@ -205,7 +206,7 @@ describe("authenticated embedded specs", () => {
     );
     expect(inspect(bytes)).toEqual({
       kind: "spec",
-      schemaVersion: 1,
+      schemaVersion: 2,
       spec: deserialize(counterSpec, specCodec.ContractSpec),
     });
   });
