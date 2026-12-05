@@ -168,10 +168,9 @@ test(
       async () => {
         const tip = await client.getChainTip();
         const operation = await defineSignedOperation({
-          typeName: "WalletRequest",
-          typeDefs: verifier.spec.type_defs,
+          spec: verifier.spec,
         }).sign(owner, {
-          network: client.network.networkHash,
+          client,
           verifyingContract: verifier.address,
           blockExpiryHeight: tip.blockHeight + 100n,
           nonce: randomNonce(),
@@ -186,7 +185,7 @@ test(
             ],
           },
         });
-        const issue = SignedOp.v0_1.executeSignedOp.call({
+        const issue = SignedOp.v0_2.executeSignedOp.call({
           address: verifier.address,
           gasLimit: callGas,
           args: operation,

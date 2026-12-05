@@ -20,6 +20,7 @@ import {
   mintTokenFromNode,
   returnedToken,
   signedToken,
+  type AnyOf,
   type AuthorizedCallArgs,
   type ContractMethod,
   type ContractType,
@@ -79,7 +80,7 @@ const method = defineContractMethod<
 });
 
 function issue() {
-  return SignedOp.v0_1.executeSignedOp.call({
+  return SignedOp.v0_2.executeSignedOp.call({
     address: target,
     gasLimit,
     args: {
@@ -281,6 +282,62 @@ describe("wallet call authorization", () => {
     ).toHaveLength(1);
   });
 
+  it("narrows a token of one of several payload types to the one an argument takes", () => {
+    const grantType = (declared: string): ContractType => ({
+      v: ContractTypeKind.Named,
+      named: {
+        name: {
+          crate_name: contractSpecString("thruput-erc20-permit-if"),
+          major: contractSpecString("0.1"),
+          module_path: contractSpecString("thruput_erc20_permit_if"),
+          declared: contractSpecString(declared),
+        },
+        args: [],
+      },
+    });
+    // A permit wallet's execute_signed_op mints one of two grant types.
+    const issuer = defineContractMethod<
+      void,
+      SignedToken<
+        AnyOf<{ DeleteAllowanceGrant: DeleteGrant; PermitGrant: PermitGrant }>
+      >,
+      never
+    >({
+      entrypoint: contractEntrypointID(new Uint8Array(8)),
+      args: [],
+      returnType: tokenType({
+        v: ContractTypeKind.AnyOf,
+        any_of: [grantType("DeleteAllowanceGrant"), grantType("PermitGrant")],
+      }),
+      throws: [],
+      codecs: createContractCodecContext([]),
+    });
+    const issued = issuer.call({ address: target, gasLimit });
+    const transfer = (
+      grant: AuthorizedCallArgs<{ grant: SignedToken<PermitGrant> }>["grant"],
+    ) =>
+      ERC20Permit.v0_1.transferFromSigned.call({
+        address: NATIVE_TOKEN_ADDRESS,
+        gasLimit,
+        args: { grant, receiver: target, amount: 1n },
+      });
+
+    expect(
+      transfer(returnedToken(issued).as("PermitGrant")).authorization,
+    ).toHaveLength(1);
+    // Narrowed to the other member, or not narrowed, the type differs.
+    const deleteGrant = returnedToken(issued).as("DeleteAllowanceGrant");
+    expect(() => transfer(deleteGrant as never)).toThrow(
+      "The returned token's payload type differs from the payload type this argument takes",
+    );
+    expect(() => transfer(returnedToken(issued) as never)).toThrow(
+      "payload type differs",
+    );
+    expect(() => returnedToken(issued).as("Missing" as never)).toThrow(
+      'no member named "Missing"',
+    );
+  });
+
   it("mints one grant for each position that holds a descriptor", () => {
     // Built before the call, so it names its payload type.
     const grant = mintToken<bigint>(target, 6n);
@@ -452,6 +509,14 @@ describe("wallet call authorization", () => {
 });
 
 type PermitGrant = thruput_erc20_permit_if.v0_1.PermitGrant;
+type DeleteGrant = thruput_erc20_permit_if.v0_1.DeleteAllowanceGrant;
+declare const issueGrant: ContractMethod<
+  void,
+  SignedToken<
+    AnyOf<{ DeleteAllowanceGrant: DeleteGrant; PermitGrant: PermitGrant }>
+  >,
+  never
+>;
 type Request =
   | { case: "Pay"; value: [bigint] }
   | { case: "Note"; value: [string] };
@@ -501,8 +566,16 @@ export function authorizationTypeChecks() {
     // @ts-expect-error A PermitGrant token is not a DeleteAllowanceGrant.
     args: { grant: returnedToken(permit) },
   });
+  // A token of one of several types fits only once narrowed to the member
+  // the argument takes.
+  const grant = issueGrant.call(options);
+  spend(returnedToken(grant).as("PermitGrant"));
+  // @ts-expect-error A token not yet narrowed is not a PermitGrant.
+  spend(returnedToken(grant));
+  // @ts-expect-error The token's payload types name no such member.
+  returnedToken(grant).as("Missing");
   // Unchecked references fit any position: an opaque producer, or an index.
-  const issued = SignedOp.v0_1.executeSignedOp.call({
+  const issued = SignedOp.v0_2.executeSignedOp.call({
     ...options,
     args: {
       op: { block_expiry_height: 1n, nonce: 1n, body: new Uint8Array() },

@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { CxsWriter, Int32Codec } from "@thruputchain/protocol";
+import {
+  BoolCodec,
+  CxsWriter,
+  Int32Codec,
+  Uint32Codec,
+  Uint64Codec,
+} from "@thruputchain/protocol";
+import { Uint8Codec, VarOpaqueCodec } from "@thruputchain/xdr";
 import type { FixedArray } from "@thruputchain/xdr";
 import {
   contractSpecString,
@@ -486,5 +493,198 @@ describe("signed enum and union codecs", () => {
     expect(() => signedUnion.decode(writer.finish())).toThrow(
       /Unknown discriminant -4 for union "fixture::SignedUnion \(fixture@0\.1\)"/,
     );
+  });
+});
+
+describe("generic types", () => {
+  const param = (name: string): ContractType => ({
+    v: ContractTypeKind.TypeParam,
+    type_param: s(name),
+  });
+  const named = (
+    declared: string,
+    args: ContractType[] = [],
+  ): ContractType => ({
+    v: ContractTypeKind.Named,
+    named: { name: specId(declared), args },
+  });
+  const struct = (
+    declared: string,
+    typeParams: string[],
+    fields: [string, ContractType][],
+  ): ContractTypeDef => ({
+    v: ContractTypeDefKind.TypeDefStruct,
+    struct_def: {
+      name: specId(declared),
+      type_params: typeParams.map(s),
+      fields: fields.map(([name, ty]) => ({ name: s(name), ty })),
+    },
+  });
+  const bytesOf = (write: (writer: CxsWriter) => void) => {
+    const writer = new CxsWriter();
+    write(writer);
+    return writer.finish();
+  };
+  const bytes: ContractType = {
+    v: ContractTypeKind.Vector,
+    vector: { element: { v: ContractTypeKind.U8 }, max_len: 0xffffffffn },
+  };
+
+  it("codes a value through its type arguments, and Encoded<T> as T or its bytes", () => {
+    const context = createContractCodecContext([
+      struct(
+        "Payload",
+        [],
+        [
+          ["count", { v: ContractTypeKind.U32 }],
+          ["bytes", bytes],
+        ],
+      ),
+      struct(
+        "Operation",
+        ["T"],
+        [
+          ["nonce", { v: ContractTypeKind.U64 }],
+          ["body", { v: ContractTypeKind.Encoded, encoded_inner: param("T") }],
+        ],
+      ),
+    ]);
+    const typed = createContractCodec(
+      context,
+      named("Operation", [named("Payload")]),
+    );
+    const opaque = createContractCodec(
+      context,
+      named("Operation", [{ v: ContractTypeKind.Opaque }]),
+    );
+    // What the SDK writes: `Encoded::new` holds the value's CXS encoding,
+    // which travels as variable-length bytes.
+    const hi = new TextEncoder().encode("hi");
+    const payload = bytesOf((w) => {
+      Uint32Codec.encode(w, 7n);
+      VarOpaqueCodec(0xffffffff).encode(w, hi);
+    });
+    const operation = bytesOf((w) => {
+      Uint64Codec.encode(w, 1n);
+      VarOpaqueCodec(0xffffffff).encode(w, payload);
+    });
+
+    const value = { nonce: 1n, body: { count: 7n, bytes: hi } };
+    expect(typed.encode(value)).toEqual(operation);
+    expect(typed.decode(operation)).toEqual(value);
+    expect(opaque.encode({ nonce: 1n, body: payload })).toEqual(operation);
+    expect(opaque.decode(operation)).toEqual({ nonce: 1n, body: payload });
+
+    // The bytes hold one value and nothing after it.
+    const padded = bytesOf((w) => {
+      Uint64Codec.encode(w, 1n);
+      VarOpaqueCodec(0xffffffff).encode(w, Uint8Array.of(...payload, 0));
+    });
+    expect(() => typed.decode(padded)).toThrow(
+      "1 bytes remain after the encoded value",
+    );
+  });
+
+  it("reads each argument in the scope that named it", () => {
+    // `Wrap<U> { e: Either<U>, o: Option<U> }`, `Either<T> { L(T), R(Vec<T>) }`:
+    // through a union, and `Vec<T>` with `T = u8` is bytes, as `Vec<u8>` is.
+    const context = createContractCodecContext([
+      struct(
+        "Wrap",
+        ["U"],
+        [
+          ["e", named("Either", [param("U")])],
+          ["o", { v: ContractTypeKind.Option, option_inner: param("U") }],
+        ],
+      ),
+      {
+        v: ContractTypeDefKind.TypeDefUnion,
+        union_def: {
+          name: specId("Either"),
+          type_params: [s("T")],
+          cases: [
+            {
+              name: s("L"),
+              discriminant: 0n,
+              case_type: {
+                v: ContractUnionCaseKind.UnionCaseTuple,
+                tuple: [param("T")],
+              },
+            },
+            {
+              name: s("R"),
+              discriminant: 1n,
+              case_type: {
+                v: ContractUnionCaseKind.UnionCaseTuple,
+                tuple: [
+                  {
+                    v: ContractTypeKind.Vector,
+                    vector: { element: param("T"), max_len: 0xffffffffn },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    ]);
+    const codec = createContractCodec(
+      context,
+      named("Wrap", [{ v: ContractTypeKind.U8 }]),
+    );
+    const value = { e: { case: "R", value: [Uint8Array.of(1, 2)] }, o: 7n };
+    const expected = bytesOf((w) => {
+      Int32Codec.encode(w, 1n);
+      VarOpaqueCodec(0xffffffff).encode(w, Uint8Array.of(1, 2));
+      BoolCodec.encode(w, true);
+      Uint8Codec.encode(w, 7n);
+    });
+    expect(codec.encode(value)).toEqual(expected);
+    expect(codec.decode(expected)).toEqual(value);
+  });
+
+  it("decodes values without writing out their instances", () => {
+    // `L{k}<T> { f: L{k+1}<(T, T)> }` doubles its argument at each step, so
+    // `L0<u8>` written out in full is about 2^17 types. Each value is read
+    // through the arguments in scope, so decoding them costs what they hold.
+    const depth = 17;
+    const values = 50;
+    const defs = Array.from({ length: depth + 1 }, (_, k) =>
+      struct(
+        `L${k}`,
+        ["T"],
+        [
+          [
+            "f",
+            k === depth
+              ? { v: ContractTypeKind.Option, option_inner: param("T") }
+              : named(`L${k + 1}`, [
+                  {
+                    v: ContractTypeKind.Tuple,
+                    tuple: [param("T"), param("T")],
+                  },
+                ]),
+          ],
+        ],
+      ),
+    );
+    const codec = createContractCodec(createContractCodecContext(defs), {
+      v: ContractTypeKind.Vector,
+      vector: {
+        element: named("L0", [{ v: ContractTypeKind.U8 }]),
+        max_len: 0xffffffffn,
+      },
+    });
+    const data = bytesOf((w) => {
+      Uint32Codec.encode(w, BigInt(values));
+      for (let i = 0; i < values; i++) BoolCodec.encode(w, false);
+    });
+
+    const started = performance.now();
+    const decoded = codec.decode(data) as unknown[];
+    expect(performance.now() - started).toBeLessThan(10_000);
+    let nested: unknown = null;
+    for (let k = 0; k <= depth; k++) nested = { f: nested };
+    expect(decoded).toEqual(Array(values).fill(nested));
   });
 });
