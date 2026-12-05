@@ -107,6 +107,49 @@ describe("optional status attempt diagnostics", () => {
     expect((cause.code as UnsupportedRpcValue).raw).toBe("futureCode");
   });
 
+  it("decodes a scheduler error name and narrows it by source", () => {
+    const error = {
+      source: "scheduler",
+      code: 4,
+      name: "insufficientNativeTokens",
+    };
+    const decoded = decode({ status: "dropped", error });
+    expect(decoded).toStrictEqual({ status: "dropped", error });
+    if (decoded instanceof UnsupportedRpcValue || decoded.status !== "dropped")
+      throw Error("expected dropped");
+    if (
+      decoded.error instanceof UnsupportedRpcValue ||
+      decoded.error.source !== "scheduler"
+    )
+      throw Error("expected a scheduler error");
+    expect(decoded.error.name).toBe("insufficientNativeTokens");
+  });
+
+  it.each([
+    ["a newer server's name", "executor", "futureName"],
+    ["a name from another source", "executor", "insufficientNativeTokens"],
+  ])("keeps %s as an unsupported name", (_, source, name) => {
+    const decoded = decode({
+      status: "retry",
+      error: { source, code: 4, name },
+    });
+    if (decoded instanceof UnsupportedRpcValue || decoded.status !== "retry")
+      throw Error("expected retry");
+    expect(decoded.error).toMatchObject({ source, code: 4 });
+    const actual = (decoded.error as { name: unknown }).name;
+    expect(actual).toBeInstanceOf(UnsupportedRpcValue);
+    expect((actual as UnsupportedRpcValue).raw).toBe(name);
+  });
+
+  it("keeps an unknown source as an unsupported error", () => {
+    const error = { source: "futureSubsystem", code: 4 };
+    const decoded = decode({ status: "retry", error });
+    if (decoded instanceof UnsupportedRpcValue || decoded.status !== "retry")
+      throw Error("expected retry");
+    expect(decoded.error).toBeInstanceOf(UnsupportedRpcValue);
+    expect((decoded.error as UnsupportedRpcValue).raw).toEqual(error);
+  });
+
   it("keeps standalone failure and committed response shapes unchanged", () => {
     expect(decode({ status: "recentFailure", ...diagnostic })).toEqual({
       status: "recentFailure",

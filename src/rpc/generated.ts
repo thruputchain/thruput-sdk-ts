@@ -190,6 +190,14 @@ export type RpcExecutionConfig = {
   observedTip: RpcChainTip;
   storageCosts: RpcStorageCosts;
 };
+export type RpcExecutorErrorName =
+  | "nonDeterministicError"
+  | "validationFailure"
+  | "malformedTransaction"
+  | "systemError"
+  | "unrecoverable"
+  | "other"
+  | UnsupportedRpcValue;
 export type RpcFailureCause =
   | { conflict: RpcConflictDiagnostic; kind: "dbConflict" }
   | {
@@ -262,14 +270,17 @@ export type RpcRegisteredAuthResult = {
   configuration: RpcAuthConfiguration | null;
   stateBlockHeight: bigint;
 };
-export type RpcSchedulerError = {
-  code: number;
-  source: RpcSchedulerErrorSource;
-};
-export type RpcSchedulerErrorSource =
-  | "auth"
-  | "scheduler"
-  | "executor"
+export type RpcSchedulerError =
+  | { code: number; source: "auth" }
+  | { code: number; name?: RpcSchedulerErrorName; source: "scheduler" }
+  | { code: number; name?: RpcExecutorErrorName; source: "executor" }
+  | { code: number; source: "other" }
+  | UnsupportedRpcValue;
+export type RpcSchedulerErrorName =
+  | "capacity"
+  | "nativeTokenAgeUnavailable"
+  | "expired"
+  | "insufficientNativeTokens"
   | "other"
   | UnsupportedRpcValue;
 export type RpcSendTransactionResult = {
@@ -496,15 +507,33 @@ export type RpcErrorData =
   | { kind: "invalidParams"; path?: string; reason?: string }
   | {
       admission?: "notAttempted" | "rejected" | "unknown";
-      error?: {
-        code: number;
-        source:
-          | "auth"
-          | "scheduler"
-          | "executor"
-          | "other"
-          | UnsupportedRpcValue;
-      };
+      error?:
+        | { code: number; source: "auth" }
+        | {
+            code: number;
+            name?:
+              | "capacity"
+              | "nativeTokenAgeUnavailable"
+              | "expired"
+              | "insufficientNativeTokens"
+              | "other"
+              | UnsupportedRpcValue;
+            source: "scheduler";
+          }
+        | {
+            code: number;
+            name?:
+              | "nonDeterministicError"
+              | "validationFailure"
+              | "malformedTransaction"
+              | "systemError"
+              | "unrecoverable"
+              | "other"
+              | UnsupportedRpcValue;
+            source: "executor";
+          }
+        | { code: number; source: "other" }
+        | UnsupportedRpcValue;
       kind: "backendUnavailable";
       retryAfterMs?: bigint;
       serviceCode?: string;
@@ -518,15 +547,33 @@ export type RpcErrorData =
     }
   | {
       admission?: "notAttempted" | "rejected" | "unknown";
-      error?: {
-        code: number;
-        source:
-          | "auth"
-          | "scheduler"
-          | "executor"
-          | "other"
-          | UnsupportedRpcValue;
-      };
+      error?:
+        | { code: number; source: "auth" }
+        | {
+            code: number;
+            name?:
+              | "capacity"
+              | "nativeTokenAgeUnavailable"
+              | "expired"
+              | "insufficientNativeTokens"
+              | "other"
+              | UnsupportedRpcValue;
+            source: "scheduler";
+          }
+        | {
+            code: number;
+            name?:
+              | "nonDeterministicError"
+              | "validationFailure"
+              | "malformedTransaction"
+              | "systemError"
+              | "unrecoverable"
+              | "other"
+              | UnsupportedRpcValue;
+            source: "executor";
+          }
+        | { code: number; source: "other" }
+        | UnsupportedRpcValue;
       kind: "overloaded";
       retryAfterMs?: bigint;
       transactionHash?: Uint8Array;
@@ -569,15 +616,33 @@ export type RpcErrorData =
     }
   | {
       admission: "notAttempted" | "rejected";
-      error?: {
-        code: number;
-        source:
-          | "auth"
-          | "scheduler"
-          | "executor"
-          | "other"
-          | UnsupportedRpcValue;
-      };
+      error?:
+        | { code: number; source: "auth" }
+        | {
+            code: number;
+            name?:
+              | "capacity"
+              | "nativeTokenAgeUnavailable"
+              | "expired"
+              | "insufficientNativeTokens"
+              | "other"
+              | UnsupportedRpcValue;
+            source: "scheduler";
+          }
+        | {
+            code: number;
+            name?:
+              | "nonDeterministicError"
+              | "validationFailure"
+              | "malformedTransaction"
+              | "systemError"
+              | "unrecoverable"
+              | "other"
+              | UnsupportedRpcValue;
+            source: "executor";
+          }
+        | { code: number; source: "other" }
+        | UnsupportedRpcValue;
       kind: "transactionRejected";
       reason?: string;
       transactionHash?: Uint8Array;

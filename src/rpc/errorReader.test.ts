@@ -131,10 +131,14 @@ describe("native error interpretation", () => {
           expect(decoded.data.reason).toBe("futureReason");
         if (decoded.data.kind === "transactionInvalid")
           expect(decoded.data.detail).toBeInstanceOf(UnsupportedRpcValue);
-        if (decoded.data.kind === "transactionRejected")
-          expect(decoded.data.error?.source).toBeInstanceOf(
-            UnsupportedRpcValue,
-          );
+        // `source` tags the error, so an unknown source keeps the whole error.
+        if (decoded.data.kind === "transactionRejected") {
+          expect(decoded.data.error).toBeInstanceOf(UnsupportedRpcValue);
+          expect((decoded.data.error as UnsupportedRpcValue).raw).toEqual({
+            source: "futureSubsystem",
+            code: 12,
+          });
+        }
         if (decoded.data.kind === "backendUnavailable")
           expect(decoded.data.retryAfterMs).toBe(18446744073709551615n);
       }
