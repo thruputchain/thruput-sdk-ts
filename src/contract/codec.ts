@@ -68,7 +68,7 @@ export function contextEnumVariant(
   value: unknown,
 ): string | undefined {
   return type.v === ContractTypeKind.Named && typeof value === "bigint"
-    ? contextEnums.get(context)?.get(specIdKey(type.named))?.get(value)
+    ? contextEnums.get(context)?.get(specIdKey(type.named.name))?.get(value)
     : undefined;
 }
 
@@ -92,10 +92,14 @@ function collectTypeNodes(
       case ContractTypeKind.Array:
         visit(type.array.element);
         break;
+      case ContractTypeKind.Named:
+        type.named.args.forEach(visit);
+        break;
       case ContractTypeKind.SignedToken:
-        if (type.signed_token_preimage.preimage_type) {
-          visit(type.signed_token_preimage.preimage_type);
-        }
+        visit(type.signed_token_payload);
+        break;
+      case ContractTypeKind.Encoded:
+        visit(type.encoded_inner);
         break;
     }
   };

@@ -2,6 +2,17 @@ import { CxsWriter, type XdrCodec } from "@thruputchain/xdr";
 import type { ContractType } from "./spec.js";
 
 declare const signedTokenPreimageBrand: unique symbol;
+declare const anyOfMembers: unique symbol;
+
+/**
+ * The payload type of a token that holds one of several types: `M` maps each
+ * member's declared name to its type. It has no value of its own; narrow a
+ * returned token to one member with `returnedToken(call).as(name)`.
+ */
+export interface AnyOf<M extends Record<string, unknown>> {
+  /** Type only, never set. */
+  readonly [anyOfMembers]?: M;
+}
 
 /**
  * A signed auth token as it appears in contract arguments and return values.
@@ -41,7 +52,7 @@ export function isSignedToken(value: unknown): value is SignedToken {
  */
 export function signedTokenCodec(
   payloadCodec?: () => XdrCodec<unknown>,
-  payloadType?: ContractType,
+  payloadType?: () => ContractType,
 ): XdrCodec<SignedToken> {
   return {
     encode(writer, value) {
@@ -63,7 +74,7 @@ export class SignedTokenWriter extends CxsWriter {
     readonly collect: (
       value: unknown,
       payloadCodec: (() => XdrCodec<unknown>) | undefined,
-      payloadType: ContractType | undefined,
+      payloadType: (() => ContractType) | undefined,
     ) => void,
   ) {
     super();

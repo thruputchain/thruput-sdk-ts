@@ -38,7 +38,7 @@ describe("ERC20Permit binding", () => {
     // Signed operations fail either as the token's own errors or as the
     // permit's, so the interface declares both.
     const declared = iface.throws.map((t) =>
-      t.ty.v === ContractTypeKind.Named ? t.ty.named.declared : t.ty.v,
+      t.ty.v === ContractTypeKind.Named ? t.ty.named.name.declared : t.ty.v,
     );
     expect([...declared].sort()).toEqual(["ERC20Error", "ERC20PermitError"]);
   });

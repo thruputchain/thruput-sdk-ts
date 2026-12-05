@@ -45,6 +45,7 @@ const signedTypes: ContractTypeDef[] = [
     v: ContractTypeDefKind.TypeDefUnion,
     union_def: {
       name: specId("SignedUnion"),
+      type_params: [],
       cases: [
         {
           name: s("Negative"),
@@ -164,6 +165,7 @@ describe("contract codecs", () => {
         v: ContractTypeDefKind.TypeDefStruct,
         struct_def: {
           name: specId("Value"),
+          type_params: [],
           fields: [{ name: s("value"), ty: fieldType }],
         },
       },
@@ -172,7 +174,7 @@ describe("contract codecs", () => {
     Object.assign(fieldType, { v: ContractTypeKind.Bool });
     const codec = createContractCodec<{ value: bigint }>(context, {
       v: ContractTypeKind.Named,
-      named: specId("Value"),
+      named: { name: specId("Value"), args: [] },
     });
 
     expect(codec.decode(codec.encode({ value: 63n }))).toEqual({ value: 63n });
@@ -233,7 +235,10 @@ describe("contract codecs", () => {
   it("rejects inherited named-codec properties", () => {
     expect(() =>
       resolveCodec(
-        { v: ContractTypeKind.Named, named: specId("toString") },
+        {
+          v: ContractTypeKind.Named,
+          named: { name: specId("toString"), args: [] },
+        },
         {},
       ),
     ).toThrow('No codec for named type "fixture::toString (fixture@0.1)"');
@@ -242,7 +247,7 @@ describe("contract codecs", () => {
   it("rejects missing and explicitly undefined named codecs", () => {
     const type: ContractType = {
       v: ContractTypeKind.Named,
-      named: specId("Missing"),
+      named: { name: specId("Missing"), args: [] },
     };
     expect(() => resolveCodec(type, {})).toThrow(
       'No codec for named type "fixture::Missing (fixture@0.1)"',
@@ -416,13 +421,14 @@ describe("shared decode work budget", () => {
   it("bounds named recursive decoding before the JavaScript stack overflows", () => {
     const named: ContractType = {
       v: ContractTypeKind.Named,
-      named: specId("Loop"),
+      named: { name: specId("Loop"), args: [] },
     };
     const recursive = createContractCodecContext([
       {
         v: ContractTypeDefKind.TypeDefStruct,
         struct_def: {
           name: specId("Loop"),
+          type_params: [],
           fields: [{ name: s("next"), ty: named }],
         },
       },
@@ -436,13 +442,13 @@ describe("signed enum and union codecs", () => {
   const context = createContractCodecContext(signedTypes);
   const signedEnum = createContractCodec<bigint>(context, {
     v: ContractTypeKind.Named,
-    named: specId("SignedEnum"),
+    named: { name: specId("SignedEnum"), args: [] },
   });
   const signedUnion = createContractCodec<
     { case: "Negative"; value: [bigint] } | { case: "Positive" }
   >(context, {
     v: ContractTypeKind.Named,
-    named: specId("SignedUnion"),
+    named: { name: specId("SignedUnion"), args: [] },
   });
 
   it("round-trips declared negative enum values", () => {

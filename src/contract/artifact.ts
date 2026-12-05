@@ -26,7 +26,7 @@ export type ContractArtifactSpec =
   | { kind: "unsupportedFormat"; formatVersion: number }
   | { kind: "absent" }
   | { kind: "unsupportedSchema"; schemaVersion: number; bytes: Uint8Array }
-  | { kind: "spec"; schemaVersion: 1; spec: ContractSpec };
+  | { kind: "spec"; schemaVersion: 2; spec: ContractSpec };
 
 // Header layout of each readable RV32 artifact format (thruput-tools
 // crates/rv32/artifact/src/format.rs). v7 drops the 8-byte gas-schedule digest
@@ -122,7 +122,7 @@ function readArtifact(
   const specBytes = reader.readVarOpaque(reader.remaining);
   if (reader.remaining !== 0)
     throw new Error("Trailing bytes in contract spec extension");
-  if (schemaVersion !== 1)
+  if (schemaVersion !== 2)
     return { kind: "unsupportedSchema", schemaVersion, bytes: specBytes };
   preflightContractSpec(specBytes);
   const spec = deserialize(

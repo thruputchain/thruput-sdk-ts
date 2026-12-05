@@ -39,7 +39,10 @@ const erc20Spec: ContractSpec = {
       throws: [
         {
           selector: 0xb19947acb2fa14ffn,
-          ty: { v: ContractTypeKind.Named, named: specId("ERC20Error") },
+          ty: {
+            v: ContractTypeKind.Named,
+            named: { name: specId("ERC20Error"), args: [] },
+          },
         },
       ],
       methods: [
@@ -468,6 +471,7 @@ describe("buildNamedCodecs", () => {
         v: ContractTypeDefKind.TypeDefStruct,
         struct_def: {
           name: specId("TokenInfo"),
+          type_params: [],
           fields: [
             { name: s("owner"), ty: { v: ContractTypeKind.Address } },
             { name: s("supply"), ty: { v: ContractTypeKind.U128 } },
@@ -513,6 +517,7 @@ describe("buildNamedCodecs", () => {
         v: ContractTypeDefKind.TypeDefStruct,
         struct_def: {
           name: specId("__proto__"),
+          type_params: [],
           fields: [{ name: s("__proto__"), ty: { v: ContractTypeKind.U32 } }],
         },
       },
@@ -540,6 +545,7 @@ describe("buildNamedCodecs", () => {
         v: ContractTypeDefKind.TypeDefUnion,
         union_def: {
           name: specId("Result"),
+          type_params: [],
           cases: [
             {
               name: s("Ok"),

@@ -58,7 +58,10 @@ const erc20Spec: ContractSpec = {
       throws: [
         {
           selector: 0xb19947acb2fa14ffn,
-          ty: { v: ContractTypeKind.Named, named: specId("ERC20Error") },
+          ty: {
+            v: ContractTypeKind.Named,
+            named: { name: specId("ERC20Error"), args: [] },
+          },
         },
       ],
       methods: [
