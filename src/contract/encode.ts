@@ -345,8 +345,9 @@ function resolveUncachedCodec(
 ): XdrCodec<unknown> {
   const resolve = (inner: ContractType) =>
     resolveCodec(inner, namedCodecs, scope);
-  const isU8 = (inner: ContractType) =>
-    resolveTypeHead(inner, scope)[0].v === ContractTypeKind.U8;
+  // Only a `u8` container the spec writes out is a `Uint8Array`: a `Vec<T>`
+  // is an array of `T`, as its binding types it. The bytes are the same.
+  const isU8 = (inner: ContractType) => inner.v === ContractTypeKind.U8;
   switch (ty.v) {
     case ContractTypeKind.Address:
       return AddressCodec as XdrCodec<unknown>;

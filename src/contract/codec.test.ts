@@ -587,7 +587,8 @@ describe("generic types", () => {
 
   it("reads each argument in the scope that named it", () => {
     // `Wrap<U> { e: Either<U>, o: Option<U> }`, `Either<T> { L(T), R(Vec<T>) }`:
-    // through a union, and `Vec<T>` with `T = u8` is bytes, as `Vec<u8>` is.
+    // through a union. `Vec<T>` with `T = u8` is an array of `T`, as its
+    // binding types it, and encodes as `Vec<u8>` does.
     const context = createContractCodecContext([
       struct(
         "Wrap",
@@ -632,7 +633,7 @@ describe("generic types", () => {
       context,
       named("Wrap", [{ v: ContractTypeKind.U8 }]),
     );
-    const value = { e: { case: "R", value: [Uint8Array.of(1, 2)] }, o: 7n };
+    const value = { e: { case: "R", value: [[1n, 2n]] }, o: 7n };
     const expected = bytesOf((w) => {
       Int32Codec.encode(w, 1n);
       VarOpaqueCodec(0xffffffff).encode(w, Uint8Array.of(1, 2));
