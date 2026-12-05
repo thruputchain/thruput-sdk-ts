@@ -1,4 +1,5 @@
-import type { XdrCodec } from "@thruputchain/xdr";
+import { CxsWriter, type XdrCodec } from "@thruputchain/xdr";
+import type { ContractType } from "./spec.js";
 
 declare const signedTokenPreimageBrand: unique symbol;
 
@@ -6,10 +7,9 @@ declare const signedTokenPreimageBrand: unique symbol;
  * A signed auth token as it appears in contract arguments and return values.
  *
  * On the wire a token occupies no calldata bytes: the runtime passes its
- * handle out of band, and only contracts can mint or consume one. A client
- * therefore only ever sees a placeholder, which this type is. `TPreimage`
- * records the token's declared preimage type for documentation; no preimage
- * is ever available off chain.
+ * handle out of band, and contracts mint and consume it during execution.
+ * This type represents a zero-byte ABI position. `TPreimage` describes
+ * the payload type for constructing grants. Decoding yields a placeholder.
  */
 export interface SignedToken<TPreimage = unknown> {
   readonly kind: "signedToken";
@@ -33,16 +33,39 @@ export function isSignedToken(value: unknown): value is SignedToken {
 }
 
 /**
- * Codec for a signed-token position: writes and reads nothing, since the
- * token's handle never travels in calldata or return data.
+ * Codec for a signed-token position. It writes and reads no bytes, since the
+ * token's handle never travels in calldata or return data. Given a
+ * {@link SignedTokenWriter}, it passes the value, and the codec and spec type
+ * of the token's payload if the spec declares one, to the writer's collector,
+ * in the order the arguments encode.
  */
-export const SignedTokenCodec: XdrCodec<SignedToken> = {
-  encode(_writer, value) {
-    if (!isSignedToken(value)) {
-      throw new TypeError("SignedToken expected a signed-token placeholder");
-    }
-  },
-  decode() {
-    return SIGNED_TOKEN;
-  },
-};
+export function signedTokenCodec(
+  payloadCodec?: () => XdrCodec<unknown>,
+  payloadType?: ContractType,
+): XdrCodec<SignedToken> {
+  return {
+    encode(writer, value) {
+      if (writer instanceof SignedTokenWriter) {
+        writer.collect(value, payloadCodec, payloadType);
+      } else if (!isSignedToken(value)) {
+        throw new TypeError("SignedToken expected a signed-token placeholder");
+      }
+    },
+    decode() {
+      return SIGNED_TOKEN;
+    },
+  };
+}
+
+/** @internal Collect out-of-band authorization in the codec's traversal order. */
+export class SignedTokenWriter extends CxsWriter {
+  constructor(
+    readonly collect: (
+      value: unknown,
+      payloadCodec: (() => XdrCodec<unknown>) | undefined,
+      payloadType: ContractType | undefined,
+    ) => void,
+  ) {
+    super();
+  }
+}

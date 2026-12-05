@@ -13,10 +13,16 @@ import { DevWallet } from "../contracts/dev_wallet.js";
 import { MAX_DEFAULT_WALLET_CALLS } from "../provider/validation.js";
 import type { ContractDeployment, DeploymentOptions } from "./deployment.js";
 import type { TransactionReceipt } from "../types/rpc.js";
+import {
+  encodeWalletAuthorization,
+  type WalletBatchAuthorization,
+  type WalletCallAuthorization,
+} from "./authorization.js";
 
 /** Common inputs for wrapping one inner invocation through a wallet contract. */
 export interface WalletExecutionRequest {
   readonly invocation: Invocation;
+  readonly authorization?: WalletCallAuthorization;
   /** Gas available to the wallet's root invocation. */
   readonly gasLimit: GasAmount;
 }
@@ -24,6 +30,7 @@ export interface WalletExecutionRequest {
 /** Ordered inner calls for one atomic DefaultWallet execution. */
 export interface WalletBatchExecutionRequest {
   readonly invocations: readonly Invocation[];
+  readonly authorization?: WalletBatchAuthorization;
   /** Gas available to the complete wallet root, including all calls. */
   readonly gasLimit: GasAmount;
 }
@@ -39,18 +46,24 @@ export function createDefaultWalletBatchInvocation(
     request.invocations.length > MAX_DEFAULT_WALLET_CALLS
   )
     throw new RangeError("DefaultWallet requires 1 to 16 calls");
+  const authorization =
+    request.authorization === undefined
+      ? undefined
+      : encodeWalletAuthorization(
+          request.authorization,
+          request.invocations.length,
+        );
   return DefaultWallet.v0_1.execute.invocation(
     contractAddress(new Uint8Array(accountAddress)),
     request.gasLimit,
     {
-      // This builder mints no auth tokens and forwards none.
-      mints: [],
-      calls: request.invocations.map((inner) => ({
+      mints: authorization?.mints ?? [],
+      calls: request.invocations.map((inner, index) => ({
         target: contractAddress(new Uint8Array(inner.invoked_address)),
         entrypoint: fixedBytes(new Uint8Array(inner.entrypoint), 8),
         gas_limit: inner.gas_limit,
         calldata: new Uint8Array(inner.calldata),
-        tokens: [],
+        tokens: authorization?.tokens[index] ?? [],
       })),
     },
   );
@@ -60,6 +73,8 @@ export function createDefaultWalletBatchInvocation(
 export interface WalletInvocationAdapter<
   TRequest extends WalletExecutionRequest = WalletExecutionRequest,
 > {
+  /** The adapter implements explicit DefaultWallet mints and forwarding. */
+  readonly supportsAuthorization?: boolean;
   /** Build a root deployment when supported by this wallet. */
   createDeploymentInvocation?(
     account: ContractAddress,
@@ -94,6 +109,7 @@ export function defineWalletInvocationAdapter<
 
 /** Wrap one call through the native-compatible DefaultWallet interface. */
 export const defaultWalletAdapter = defineWalletInvocationAdapter({
+  supportsAuthorization: true,
   createBatchRootInvocation: createDefaultWalletBatchInvocation,
   decodeExecutionReturns: (receipt) =>
     DefaultWallet.v0_1.execute.decodeReceipt(receipt).value,
@@ -130,6 +146,14 @@ export const defaultWalletAdapter = defineWalletInvocationAdapter({
     return createDefaultWalletBatchInvocation(accountAddress, {
       invocations: [request.invocation],
       gasLimit: request.gasLimit,
+      ...(request.authorization === undefined
+        ? {}
+        : {
+            authorization: {
+              mints: request.authorization.mints,
+              tokens: [request.authorization.tokens],
+            },
+          }),
     });
   },
 });
@@ -141,6 +165,8 @@ export const devWalletAdapter = defineWalletInvocationAdapter({
     accountAddress: ContractAddress,
     request: WalletExecutionRequest,
   ): Invocation {
+    if (request.authorization !== undefined)
+      throw new Error("DevWallet does not support token authorization");
     return DevWallet.v0_1.doAction.invocation(
       contractAddress(new Uint8Array(accountAddress)),
       request.gasLimit,

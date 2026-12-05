@@ -97,7 +97,12 @@ export interface SubmitTransactionResult {
  */
 export interface WalletProvider {
   info: WalletProviderInfo;
-  /** Optional request extensions. Absence means legacy single-call behavior. */
+  /**
+   * Optional extensions. Absence means legacy single-call behavior.
+   * `"getCapabilities"` enables atomic batches. `"tokenAuthorization"` means the
+   * provider shows every grant and forwarded token in a DefaultWallet transaction
+   * before signing. Clients ignore names they do not know.
+   */
   supportedMethods?: readonly string[];
   /**
    * Send a request across the wallet boundary. The result is unknown until validated.

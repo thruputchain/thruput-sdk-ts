@@ -828,5 +828,46 @@ async function nativeConsumer(rpc: RpcClient) {
   // @ts-expect-error Wide values are bigints in the SDK.
   await rpc.getBlockByHeight({ blockHeight: 1 });
 }
+// Grant descriptors keep their type-only brand across the built entry points.
+import {
+  mintToken,
+  returnedToken,
+  type TokenReference,
+} from "@thruputchain/client";
+import {
+  ERC20Permit,
+  type thruput_erc20_permit_if,
+} from "@thruputchain/client/contracts";
+import {
+  contractAddress as grantAddress,
+  gasAmount as grantGas,
+} from "@thruputchain/protocol";
+
+function grantBoundaryTypecheck(
+  issuePermit: ContractMethod<
+    void,
+    SignedToken<thruput_erc20_permit_if.v0_1.PermitGrant>,
+    never
+  >,
+) {
+  const address = grantAddress(new Uint8Array(32));
+  const options = { address, gasLimit: grantGas(1n) };
+  const permit = mintToken<thruput_erc20_permit_if.v0_1.PermitGrant>(address, {
+    spender: address,
+    amount: 1n,
+  });
+  ERC20Permit.v0_1.deleteAllowanceSigned.call({
+    ...options,
+    // @ts-expect-error a named grant fits only its exact payload type
+    args: { grant: permit },
+  });
+  const reference: TokenReference = returnedToken(issuePermit.call(options));
+  ERC20Permit.v0_1.transferFromSigned.call({
+    ...options,
+    // @ts-expect-error a reference that lost its payload type is not unchecked
+    args: { grant: reference, receiver: address, amount: 1n },
+  });
+}
+
 const namedParams: RpcParams = { blockHeight: "1" };
-void [createRpcClient, nativeConsumer, namedParams];
+void [createRpcClient, nativeConsumer, namedParams, grantBoundaryTypecheck];

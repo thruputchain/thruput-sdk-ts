@@ -739,6 +739,92 @@ require successful execution, or `executeCallsAndWait` to also decode ordered,
 typed child results. Provider-backed helpers require `onSigned` to persist signed
 evidence before broadcast. Generated API docs describe the full lifecycle.
 
+### Authorize wallet calls
+
+Pass a grant descriptor in a typed call's `SignedToken` argument. This
+example asks DefaultWallet to mint a native-token permit for the submitting
+wallet, whose address is `spender`, to spend up to `amount` in this transaction.
+
+```ts
+import { gasAmount, mintToken } from "@thruputchain/client";
+import { ERC20Permit } from "@thruputchain/client/contracts";
+import { NATIVE_TOKEN_ADDRESS } from "@thruputchain/protocol";
+
+const spend = ERC20Permit.v0_1.transferFromSigned.call({
+  address: NATIVE_TOKEN_ADDRESS,
+  gasLimit: gasAmount(500_000n),
+  args: {
+    grant: mintToken(NATIVE_TOKEN_ADDRESS, {
+      spender,
+      amount,
+    }),
+    receiver,
+    amount,
+  },
+});
+await wallet.executeCallsAndWait({
+  calls: [spend],
+  gasLimit: gasAmount(2_000_000n),
+});
+```
+
+For a permit issued by a deployed SignedOp verifier, build its call from the
+signed operation and pass a reference to its sole token output into the spend.
+Include both calls in the same batch in producer-first order.
+
+```ts
+import { returnedToken } from "@thruputchain/client";
+import { SignedOp } from "@thruputchain/client/contracts";
+
+const issue = SignedOp.v0_1.executeSignedOp.call({
+  address: verifier,
+  gasLimit: gasAmount(2_000_000n),
+  args: signedOperation,
+});
+const spendPermit = ERC20Permit.v0_1.transferFromSigned.call({
+  address: NATIVE_TOKEN_ADDRESS,
+  gasLimit: gasAmount(500_000n),
+  args: { grant: returnedToken(issue), receiver, amount },
+});
+await wallet.executeCallsAndWait({
+  calls: [issue, spendPermit],
+  gasLimit: gasAmount(4_000_000n),
+});
+```
+
+`mintToken` and `returnedToken` create off-chain descriptors. Pass the complete
+typed calls to `executeCallsAndWait` so it receives their authorization. The wallet
+mints the actual capabilities during execution, and child receipts decode
+token positions as zero-byte `signedToken()` placeholders. To mint a nested
+grant, put another `mintToken` descriptor in each signed-token field of the
+parent payload. Supply every consumer and payload explicitly. Each signed-token
+position that holds a `mintToken` descriptor mints its own grant. For an opaque
+payload, provide a protocol node with `mintTokenFromNode`. For methods with
+multiple or dynamic token outputs, use `returnedToken(call, index)` with the
+position in the runtime's returned token list.
+
+A descriptor fits only an argument of exactly its payload type. TypeScript
+checks a `mintToken` payload against the argument's type. For an inline
+payload object, it reports missing or extra fields; the encoder writes only the
+fields of the argument's type. Write the descriptor in the call's arguments, or
+name the type when you build it first:
+`mintToken<PermitGrant>(token, { spender, amount })`. A returned token takes
+its type from the producer, which has already encoded the payload. Tokens from
+a producer that returns an opaque token, such as `SignedOp`, and the
+`returnedToken(call, index)` form are not checked; the consumer checks the
+token on chain. A reference stored as the plain `TokenReference` type fits only
+an argument whose spec declares no payload type.
+
+For raw invocations, supply `authorization: { mints, tokens }` to
+`prepareExecution` or `executeAndWait`. In a raw batch,
+`createDefaultWalletBatchInvocation` and the provider's
+`prepareBatchExecution` take one ordered `tokens` list per invocation.
+For a known DefaultWallet root, `describeDefaultWalletRequests` shows the
+grants, calls, and their references before execution. Provider-backed
+execution requires `onSigned` and a provider that announces
+`"tokenAuthorization"` in `supportedMethods`. Otherwise, preparation and
+signing fail with `walletMethodUnsupported` before the wallet shows a prompt.
+
 ### Gas and storage funding
 
 Gas is not burned, but the declared root budget reserves scheduling capacity
@@ -929,6 +1015,10 @@ its `value` contains one return payload per call, in order. Decode each payload
 with that call's generated `decodeReturn` method. A failed inner call rolls back
 the batch. A successfully enqueued request can still fail during later queue
 processing, which is a separate transaction and outcome.
+
+A provider that shows every auth-token grant and forwarded token before signing
+adds `"tokenAuthorization"` to `supportedMethods`. The SDK sends transactions
+with grants only to such a provider. Older SDKs ignore the name.
 
 Choose legacy execution before signing when batching is unsupported. Never turn
 a rejection or uncertain batch submission into automatic individual retries.
