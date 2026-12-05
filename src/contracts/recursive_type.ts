@@ -79,10 +79,13 @@ export const spec: __gh_client_contract.ContractSpec = {
               ty: {
                 v: __gh_contract_spec.ContractTypeKind.Named,
                 named: {
-                  crate_name: __gh_s("recursive_type"),
-                  major: __gh_s("0.4"),
-                  module_path: __gh_s("recursive_type::implementation"),
-                  declared: __gh_s("Tree"),
+                  name: {
+                    crate_name: __gh_s("recursive_type"),
+                    major: __gh_s("0.4"),
+                    module_path: __gh_s("recursive_type::implementation"),
+                    declared: __gh_s("Tree"),
+                  },
+                  args: [],
                 },
               },
             },
@@ -98,10 +101,13 @@ export const spec: __gh_client_contract.ContractSpec = {
               ty: {
                 v: __gh_contract_spec.ContractTypeKind.Named,
                 named: {
-                  crate_name: __gh_s("recursive_type"),
-                  major: __gh_s("0.4"),
-                  module_path: __gh_s("recursive_type::implementation"),
-                  declared: __gh_s("Forest"),
+                  name: {
+                    crate_name: __gh_s("recursive_type"),
+                    major: __gh_s("0.4"),
+                    module_path: __gh_s("recursive_type::implementation"),
+                    declared: __gh_s("Forest"),
+                  },
+                  args: [],
                 },
               },
             },
@@ -133,6 +139,7 @@ export const spec: __gh_client_contract.ContractSpec = {
           module_path: __gh_s("recursive_type::implementation"),
           declared: __gh_s("Forest"),
         },
+        type_params: [],
         fields: [
           {
             name: __gh_s("trees"),
@@ -142,10 +149,13 @@ export const spec: __gh_client_contract.ContractSpec = {
                 element: {
                   v: __gh_contract_spec.ContractTypeKind.Named,
                   named: {
-                    crate_name: __gh_s("recursive_type"),
-                    major: __gh_s("0.4"),
-                    module_path: __gh_s("recursive_type::implementation"),
-                    declared: __gh_s("Forest"),
+                    name: {
+                      crate_name: __gh_s("recursive_type"),
+                      major: __gh_s("0.4"),
+                      module_path: __gh_s("recursive_type::implementation"),
+                      declared: __gh_s("Forest"),
+                    },
+                    args: [],
                   },
                 },
                 max_len: 4294967295n,
@@ -168,6 +178,7 @@ export const spec: __gh_client_contract.ContractSpec = {
           module_path: __gh_s("recursive_type::implementation"),
           declared: __gh_s("Tree"),
         },
+        type_params: [],
         fields: [
           {
             name: __gh_s("value"),
@@ -180,10 +191,13 @@ export const spec: __gh_client_contract.ContractSpec = {
               option_inner: {
                 v: __gh_contract_spec.ContractTypeKind.Named,
                 named: {
-                  crate_name: __gh_s("recursive_type"),
-                  major: __gh_s("0.4"),
-                  module_path: __gh_s("recursive_type::implementation"),
-                  declared: __gh_s("Tree"),
+                  name: {
+                    crate_name: __gh_s("recursive_type"),
+                    major: __gh_s("0.4"),
+                    module_path: __gh_s("recursive_type::implementation"),
+                    declared: __gh_s("Tree"),
+                  },
+                  args: [],
                 },
               },
             },
@@ -195,10 +209,13 @@ export const spec: __gh_client_contract.ContractSpec = {
               option_inner: {
                 v: __gh_contract_spec.ContractTypeKind.Named,
                 named: {
-                  crate_name: __gh_s("recursive_type"),
-                  major: __gh_s("0.4"),
-                  module_path: __gh_s("recursive_type::implementation"),
-                  declared: __gh_s("Tree"),
+                  name: {
+                    crate_name: __gh_s("recursive_type"),
+                    major: __gh_s("0.4"),
+                    module_path: __gh_s("recursive_type::implementation"),
+                    declared: __gh_s("Tree"),
+                  },
+                  args: [],
                 },
               },
             },

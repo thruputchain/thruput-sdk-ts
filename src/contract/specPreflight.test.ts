@@ -12,9 +12,12 @@ function nestedReturn(depth: number, kind: number): Uint8Array {
   const words = [1, 0, 0, 0, 1, 0, 0];
   for (let i = 1; i < depth; i++) {
     words.push(kind);
+    // An empty spec id: four empty strings.
+    if (kind === ContractTypeKind.Named) words.push(0, 0, 0, 0);
     if (
       kind === ContractTypeKind.Tuple ||
-      kind === ContractTypeKind.SignedToken
+      kind === ContractTypeKind.AnyOf ||
+      kind === ContractTypeKind.Named
     )
       words.push(1);
   }
@@ -35,6 +38,9 @@ it("accepts depth 64 and rejects 65 for every recursive constructor", () => {
     ContractTypeKind.Vector,
     ContractTypeKind.Tuple,
     ContractTypeKind.SignedToken,
+    ContractTypeKind.Encoded,
+    ContractTypeKind.AnyOf,
+    ContractTypeKind.Named,
   ]) {
     const bytes = nestedReturn(64, kind);
     expect(() => preflightContractSpec(bytes)).not.toThrow();

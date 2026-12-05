@@ -776,7 +776,7 @@ Include both calls in the same batch in producer-first order.
 import { returnedToken } from "@thruputchain/client";
 import { SignedOp } from "@thruputchain/client/contracts";
 
-const issue = SignedOp.v0_1.executeSignedOp.call({
+const issue = SignedOp.v0_2.executeSignedOp.call({
   address: verifier,
   gasLimit: gasAmount(2_000_000n),
   args: signedOperation,
@@ -880,46 +880,50 @@ instead of automatically re-signing.
 ## Signed operations
 
 A signed operation authorizes an on-chain action off-chain: the signer signs a
-`#[contract_type]` payload together with the network, the verifying contract,
+`#[contract_type]` request together with the network, the verifying contract,
 and a replay guard (a signer-chosen nonce plus an expiry height), and anyone
-can submit it. The contract verifies it with the `thruput-signed-op` Rust
-component against the key it holds; nothing on the wire names the signer. The
-`@thruputchain/client/signed-op` entrypoint is the client half.
+can submit it. The verifying contract implements the `SignedOp` interface and
+checks the signature against the key it holds; nothing on the wire names the
+signer. The `@thruputchain/client/signed-op` entrypoint is the client half.
+
+The contract's spec names the request type: its `execute_signed_op` takes
+`op: Operation<T>`. A generated binding exports `signedOperation`, already
+bound to `T`; `defineSignedOperation({ spec })` does the same for any spec.
 
 ```ts
-import {
-  defineSignedOperation,
-  randomNonce,
-} from "@thruputchain/client/signed-op";
-import { spec, MyWallet, type my_wallet } from "./generated/my_wallet.js";
-
-// Bind the payload type from the contract's generated spec. Its definition is
-// part of the signed bytes, so a payload with the same encoding but a
-// different type never shares a signature. When another crate or module also
-// declares `Transfer`, pass its full spec id ({ crate_name, major,
-// module_path, declared }) as `typeName` instead.
-const transfer = defineSignedOperation<my_wallet.v0_1.Transfer>({
-  typeDefs: spec.type_defs,
-  typeName: "Transfer",
-});
+import { returnedToken } from "@thruputchain/client/contract";
+import { ERC20Permit } from "@thruputchain/client/contracts";
+import { randomNonce } from "@thruputchain/client/signed-op";
+import { SignedOp, signedOperation } from "./generated/permit_wallet.js";
 
 // Nothing on chain needs reading before signing: the contract consumes each
 // (nonce, expiry) pair once, in any order, and forgets it after the expiry.
-const { op, signature } = await transfer.sign(signer, {
-  network: networkHash,
+const { op, signature } = await signedOperation.sign(owner, {
+  client, // or `network: networkHash`
   verifyingContract: walletAddress,
   blockExpiryHeight: currentHeight + 100n,
   nonce: randomNonce(),
-  body: { to: recipient, amount: 42n },
+  body: { case: "Permit", value: [{ token, spender, amount }] },
 });
 
-// `op` and `signature` are the arguments of whichever entrypoint hands the
-// operation to the verifying contract; the submitter need not be the signer.
-const invocation = MyWallet.v0_1.submit.invocation(walletAddress, gasLimit, {
-  op,
-  signature,
+// Anyone may submit it. The wallet mints a token of one of several grant
+// types; narrow it to the one the next call takes.
+const issue = SignedOp.v0_2.executeSignedOp.call({
+  address: walletAddress,
+  gasLimit,
+  args: { op, signature },
 });
+const spend = ERC20Permit.v0_1.transferFromSigned.call({
+  address: token,
+  gasLimit,
+  args: { grant: returnedToken(issue).as("PermitGrant"), receiver, amount },
+});
+await wallet.executeCallsAndWait({ calls: [issue, spend], gasLimit: rootGas });
 ```
+
+The standard `SignedOp` binding knows no request type: it takes
+`Operation<Uint8Array>`, the body as encoded bytes, so a relayer can forward any
+wallet's operation.
 
 `signedOperationPreimage` exposes the exact bytes a signature covers, for
 signers this package does not drive.
