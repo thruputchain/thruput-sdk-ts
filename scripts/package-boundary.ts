@@ -592,17 +592,15 @@ async function packageBoundaryTypecheck(
   > = SignedOp.v0_2.executeSignedOp;
   const transferOperation: SignedOperationType<{ amount: bigint }> =
     defineSignedOperation<{ amount: bigint }>({ spec: {} as ContractSpec });
-  const signedOperation: Promise<SignedOperation> = transferOperation.sign(
-    {} as Signer,
-    {
+  const signedOperation: Promise<SignedOperation<{ amount: bigint }>> =
+    transferOperation.sign({} as Signer, {
       client: { network: { networkHash: {} as NetworkHash } },
       verifyingContract: address,
       blockExpiryHeight: 0n,
       nonce: randomNonce(),
       body: { amount: 1n },
-    },
-  );
-  const operation: Operation = (await signedOperation).op;
+    });
+  const operation: Operation<{ amount: bigint }> = (await signedOperation).op;
   void executeSignedOp;
   void operation;
   void signedOperationPreimage;

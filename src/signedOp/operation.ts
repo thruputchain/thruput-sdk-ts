@@ -23,10 +23,12 @@ import type { Signer } from "../signers/types.js";
 import { signedOperationPreimage } from "./preimage.js";
 
 /**
- * Wire form of a signed operation: the `Operation<T>` struct of the
- * `thruput-signed-op-if` interface, with its body as encoded bytes, which is
- * how a caller that does not know `T` holds it: `Operation<Uint8Array>` in a
- * generated binding.
+ * A signed operation: the `Operation<T>` struct of the `thruput-signed-op-if`
+ * interface, in the shape generated bindings give it. Its body travels as its
+ * encoding, so a binding writes it as the request value, or as the encoded
+ * bytes, `Operation<Uint8Array>`, where the request type is unknown: the
+ * standard `SignedOp` binding, which a relayer uses to forward any wallet's
+ * operation.
  *
  * The network hash, the verifying contract, and the signing key are covered
  * by the signature but deliberately absent here. The verifying contract
@@ -37,7 +39,7 @@ import { signedOperationPreimage } from "./preimage.js";
  * `block_expiry_height` and `nonce` are the chain's `Uniquifier`, in its
  * field order, so their encoding is byte for byte a transaction's.
  */
-export interface Operation {
+export interface Operation<TBody = Uint8Array> {
   /** Last block height (inclusive) at which the operation may execute. */
   block_expiry_height: bigint;
   /**
@@ -49,13 +51,13 @@ export interface Operation {
    * either.
    */
   nonce: bigint;
-  /** CXS encoding of the payload value. */
-  body: Uint8Array;
+  /** The request, or its CXS encoding. */
+  body: TBody;
 }
 
 /** An {@link Operation} and the Ed25519 signature over its preimage. */
-export interface SignedOperation {
-  readonly op: Operation;
+export interface SignedOperation<TBody = Uint8Array> {
+  readonly op: Operation<TBody>;
   readonly signature: FixedBytes<64>;
 }
 
@@ -104,11 +106,14 @@ export interface SignedOperationType<TBody> {
   encodeBody(body: TBody): Uint8Array;
   /** The bytes a signature over `request` covers. */
   preimage(request: SignedOperationRequest<TBody>): Uint8Array;
-  /** Encode, sign, and package `request` for the verifying contract. */
+  /**
+   * Encode, sign, and package `request` for the verifying contract's
+   * binding: `op.body` is a copy of the request, taken before signing.
+   */
   sign(
     signer: Signer,
     request: SignedOperationRequest<TBody>,
-  ): Promise<SignedOperation>;
+  ): Promise<SignedOperation<TBody>>;
 }
 
 /** Options for {@link defineSignedOperation}. */
@@ -232,8 +237,13 @@ export function defineSignedOperation<TBody>(
       // array encodes.
       const blockExpiryHeight = request.blockExpiryHeight;
       const nonce = request.nonce;
-      const body = bodyCodec.encode(request.body);
-      const message = preimageOf(request, blockExpiryHeight, nonce, body);
+      const body = structuredClone(request.body);
+      const message = preimageOf(
+        request,
+        blockExpiryHeight,
+        nonce,
+        bodyCodec.encode(body),
+      );
       const signature = await signer.sign(message);
       if (signature.scheme !== CryptographicScheme.Ed25519) {
         throw new Error("Signer did not return an Ed25519 signature");

@@ -167,9 +167,9 @@ describe("defineSignedOperation", () => {
     ]);
     expect(signed.op.block_expiry_height).toBe(1_000n);
     expect(signed.op.nonce).toBe(7n);
-    expect(toHex(signed.op.body)).toBe(
-      toHex(transfer.encodeBody(request.body)),
-    );
+    // The body is the request value, which the binding encodes; the
+    // signature covers that encoding.
+    expect(signed.op.body).toEqual(request.body);
     expect(signed.signature).toHaveLength(64);
     expect(
       verify(
@@ -218,9 +218,10 @@ describe("defineSignedOperation", () => {
   it("signs and returns the request as it was before the signer was awaited", async () => {
     // A wallet prompt is asynchronous; a request mutated meanwhile must not
     // produce an operation that disagrees with the signed message.
-    const mutable = { ...request } as {
+    const mutable = { ...request, body: { ...request.body } } as {
       blockExpiryHeight: bigint;
       nonce: bigint;
+      body: { amount: bigint };
     };
     const expectedMessage = transfer.preimage(request);
     const meddling: Signer = {
@@ -228,6 +229,7 @@ describe("defineSignedOperation", () => {
       async sign(message) {
         mutable.nonce = 99n;
         mutable.blockExpiryHeight = 5n;
+        mutable.body.amount = 1n;
         return signer.sign(message);
       },
     };
@@ -236,6 +238,7 @@ describe("defineSignedOperation", () => {
 
     expect(signed.op.block_expiry_height).toBe(1_000n);
     expect(signed.op.nonce).toBe(7n);
+    expect(signed.op.body.amount).toBe(42n);
     expect(
       verify(signed.signature, expectedMessage, signer.publicKey.ed25519),
     ).toBe(true);
