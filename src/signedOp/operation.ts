@@ -7,7 +7,9 @@ import {
 import {
   ContractTypeDefKind,
   ContractTypeKind,
+  type ContractSpec,
   type ContractSpecId,
+  type ContractType,
   type ContractTypeDef,
 } from "@thruputchain/contract-spec";
 import type { FixedBytes } from "@thruputchain/xdr";
@@ -16,13 +18,15 @@ import {
   createContractCodec,
   createContractCodecContext,
 } from "../contract/codec.js";
-import { formatSpecId } from "../contract/spec.js";
+import { formatSpecId, specIdKey } from "../contract/spec.js";
 import type { Signer } from "../signers/types.js";
 import { signedOperationPreimage } from "./preimage.js";
 
 /**
- * Wire form of a signed operation: the `Operation` struct of the
- * `thruput-signed-op-if` interface, in the shape generated bindings give it.
+ * Wire form of a signed operation: the `Operation<T>` struct of the
+ * `thruput-signed-op-if` interface, with its body as encoded bytes, which is
+ * how a caller that does not know `T` holds it: `Operation<Uint8Array>` in a
+ * generated binding.
  *
  * The network hash, the verifying contract, and the signing key are covered
  * by the signature but deliberately absent here. The verifying contract
@@ -55,10 +59,28 @@ export interface SignedOperation {
   readonly signature: FixedBytes<64>;
 }
 
-/** What a signer supplies to produce one operation. */
-export interface SignedOperationRequest<TBody> {
-  /** Hash of the network the operation is valid on. */
-  readonly network: NetworkHash;
+/**
+ * What a signer supplies to produce one operation. The network it is valid
+ * on comes from `client`, or from `network`.
+ */
+export type SignedOperationRequest<TBody> = SignedOperationFields<TBody> &
+  (
+    | {
+        /** A client for the network the operation is valid on. */
+        readonly client: {
+          readonly network: { readonly networkHash: NetworkHash };
+        };
+        readonly network?: never;
+      }
+    | {
+        /** Hash of the network the operation is valid on. */
+        readonly network: NetworkHash;
+        readonly client?: never;
+      }
+  );
+
+/** The fields of a {@link SignedOperationRequest} besides its network. */
+export interface SignedOperationFields<TBody> {
   /** Address of the contract that will verify and act on the operation. */
   readonly verifyingContract: ContractAddress;
   /** Last block height (inclusive) at which the operation may execute. */
@@ -74,11 +96,8 @@ export interface SignedOperationRequest<TBody> {
 
 /** Signing helpers bound to one payload type. */
 export interface SignedOperationType<TBody> {
-  /**
-   * Declared name of the payload type: the `declared` segment of its spec id.
-   * {@link SignedOperationType.typeDef} carries the full id.
-   */
-  readonly typeName: string;
+  /** The payload type, as bound into every preimage. */
+  readonly type: ContractType;
   /** The payload type's spec definition, as bound into every preimage. */
   readonly typeDef: ContractTypeDef;
   /** CXS-encode a payload value the way the contract decodes it. */
@@ -95,29 +114,11 @@ export interface SignedOperationType<TBody> {
 /** Options for {@link defineSignedOperation}. */
 export interface DefineSignedOperationOptions {
   /**
-   * Type definitions the payload type is resolved against: a generated
-   * binding's `spec.type_defs`, which carries the payload type and every type
-   * it references.
+   * The verifying contract's spec: a generated binding's `spec`. Its
+   * `SignedOp.execute_signed_op` takes `op: Operation<T>`, and `T` is the
+   * payload type, found the way a wallet finds it.
    */
-  readonly typeDefs: readonly ContractTypeDef[];
-  /**
-   * The payload type: either its name as declared with `#[contract_type]`
-   * (the `declared` segment of its spec id), which must name exactly one of
-   * `typeDefs`, or its full spec id, which selects one type even when another
-   * crate or module declares the same name.
-   */
-  readonly typeName: string | ContractTypeSelector;
-}
-
-/**
- * Every segment of a payload type's spec id, as plain strings. A
- * `ContractSpecId` taken from a generated spec is assignable to it.
- */
-export interface ContractTypeSelector {
-  readonly crate_name: string;
-  readonly major: string;
-  readonly module_path: string;
-  readonly declared: string;
+  readonly spec: ContractSpec;
 }
 
 /**
@@ -137,14 +138,15 @@ export function randomNonce(): bigint {
 }
 
 /**
- * Bind signing helpers to a `#[contract_type]` payload.
+ * Bind signing helpers to the payload type a `SignedOp` contract verifies.
  *
  * A signed operation authorizes an on-chain action off-chain, so the signer
  * need not submit the transaction: the pattern behind permits, session keys,
- * and delegated wallet actions. The verifying contract embeds
- * `thruput_signed_op::SignedOpReplayCache` and checks the operation with
- * `consume::<Payload>` against the key it holds; this is the client half,
- * producing the `Operation` and signature that contract expects.
+ * and delegated wallet actions. The verifying contract implements the
+ * `SignedOp` interface, whose `execute_signed_op` takes `op: Operation<T>`;
+ * its spec names `T`, so the payload type comes from the spec, not from the
+ * caller. This is the client half, producing the `Operation` and signature
+ * that contract expects.
  *
  * @example
  * ```ts
@@ -154,40 +156,39 @@ export function randomNonce(): bigint {
  * } from "@thruputchain/client/signed-op";
  * import { spec, MyWallet, type my_wallet } from "./generated/my_wallet.js";
  *
- * const transfer = defineSignedOperation<my_wallet.v0_1.Transfer>({
- *   typeDefs: spec.type_defs,
- *   typeName: "Transfer",
- * });
+ * const transfer = defineSignedOperation<my_wallet.v0_1.Transfer>({ spec });
  * const { op, signature } = await transfer.sign(signer, {
- *   network: networkHash,
+ *   client,
  *   verifyingContract: walletAddress,
  *   blockExpiryHeight: currentHeight + 100n,
  *   nonce: randomNonce(),
  *   body: { to: recipient, amount: 42n },
  * });
- * // `op` and `signature` are the arguments of the contract's submit entrypoint.
- * const invocation = MyWallet.v0_1.submit.invocation(walletAddress, gasLimit, {
- *   op,
- *   signature,
+ * const call = MyWallet.v0_2.executeSignedOp.call({
+ *   address: walletAddress,
+ *   gasLimit,
+ *   args: { op, signature },
  * });
  * ```
  *
- * @throws If `typeName` selects none, or more than one, of `typeDefs`.
+ * @throws If the spec has no `SignedOp.execute_signed_op` taking
+ *   `op: Operation<T>` for a named `T`, as the interface's own spec, which
+ *   takes `Operation<Opaque>`, does not.
  */
 export function defineSignedOperation<TBody>(
   options: DefineSignedOperationOptions,
 ): SignedOperationType<TBody> {
-  // Snapshot once: the codec context clones what it is given, so the
-  // definition bound into every preimage must come from the same frozen copy
-  // or a later mutation of the caller's array would split the two.
-  const typeDefs = structuredClone([...options.typeDefs]);
-  const typeDef = deepFreeze(findTypeDef(typeDefs, options.typeName));
-  const id = typeDefId(typeDef);
-  const context = createContractCodecContext(typeDefs);
+  // Snapshot once: the codec context clones what it is given, so the types
+  // bound into every preimage must come from the same frozen copy, or a later
+  // mutation of the caller's spec would split the two.
+  const spec = deepFreeze(structuredClone(options.spec));
+  const type = requestType(spec);
+  const typeDef = findTypeDef(spec.type_defs, type.named.name);
+  const context = createContractCodecContext(spec.type_defs);
   const bodyCodec = createContractCodec<TBody>(
     context,
-    { v: ContractTypeKind.Named, named: id },
-    `${formatSpecId(id)} payload`,
+    type,
+    `${formatSpecId(type.named.name)} payload`,
   );
 
   const preimageOf = (
@@ -197,16 +198,19 @@ export function defineSignedOperation<TBody>(
     body: Uint8Array,
   ): Uint8Array =>
     signedOperationPreimage({
-      network: request.network,
+      network: request.client
+        ? request.client.network.networkHash
+        : request.network,
       verifyingContract: request.verifyingContract,
       typeDef,
+      type,
       blockExpiryHeight: blockHeight(blockExpiryHeight),
       nonce,
       body,
     });
 
   return {
-    typeName: id.declared,
+    type,
     typeDef,
     encodeBody: (body) => bodyCodec.encode(body),
     preimage: (request) =>
@@ -252,6 +256,28 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
+/** `T` in the spec's `SignedOp.execute_signed_op(op: Operation<T>, ..)`. */
+function requestType(
+  spec: ContractSpec,
+): Extract<ContractType, { v: ContractTypeKind.Named }> {
+  const op = spec.interfaces
+    .find((iface) => iface.name === "SignedOp")
+    ?.methods.find((method) => method.name === "execute_signed_op")
+    ?.args.find((arg) => arg.name === "op")?.ty;
+  if (op?.v !== ContractTypeKind.Named || op.named.args.length !== 1) {
+    throw new Error(
+      "The spec has no SignedOp.execute_signed_op taking op: Operation<T>",
+    );
+  }
+  const [request] = op.named.args;
+  if (request?.v !== ContractTypeKind.Named) {
+    throw new Error(
+      "The spec's SignedOp.execute_signed_op names no request type: it is the interface's own spec, which takes Operation<Opaque>; use the verifying contract's spec",
+    );
+  }
+  return request;
+}
+
 function typeDefId(typeDef: ContractTypeDef): ContractSpecId {
   switch (typeDef.v) {
     case ContractTypeDefKind.TypeDefStruct:
@@ -265,30 +291,13 @@ function typeDefId(typeDef: ContractTypeDef): ContractSpecId {
 
 function findTypeDef(
   typeDefs: readonly ContractTypeDef[],
-  selector: string | ContractTypeSelector,
+  id: ContractSpecId,
 ): ContractTypeDef {
-  const selects =
-    typeof selector === "string"
-      ? (id: ContractSpecId) => id.declared === selector
-      : (id: ContractSpecId) =>
-          id.crate_name === selector.crate_name &&
-          id.major === selector.major &&
-          id.module_path === selector.module_path &&
-          id.declared === selector.declared;
-  const label =
-    typeof selector === "string" ? `"${selector}"` : formatSpecId(selector);
-  const matches = typeDefs.filter((def) => selects(typeDefId(def)));
-  const [typeDef] = matches;
+  const typeDef = typeDefs.find(
+    (def) => specIdKey(typeDefId(def)) === specIdKey(id),
+  );
   if (typeDef === undefined) {
-    throw new Error(
-      `Contract type ${label} is not defined in the given type definitions`,
-    );
-  }
-  if (matches.length > 1) {
-    const ids = matches.map((def) => formatSpecId(typeDefId(def)));
-    throw new Error(
-      `Contract type ${label} is ambiguous in the given type definitions: ${ids.join(", ")}; select one by its full spec id`,
-    );
+    throw new Error(`The spec does not define ${formatSpecId(id)}`);
   }
   return typeDef;
 }

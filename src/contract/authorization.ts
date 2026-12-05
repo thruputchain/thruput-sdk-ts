@@ -7,7 +7,11 @@ import {
 } from "@thruputchain/protocol";
 import type { FixedArray, XdrCodec } from "@thruputchain/xdr";
 import type { ContractCall } from "./method.js";
-import { SignedTokenWriter, type SignedToken } from "./signedToken.js";
+import {
+  SignedTokenWriter,
+  type AnyOf,
+  type SignedToken,
+} from "./signedToken.js";
 import { ContractTypeKind, type ContractType } from "./spec.js";
 
 declare const grantPayloadType: unique symbol;
@@ -44,11 +48,24 @@ export interface TokenReference {
  * `T`. It fits only a `SignedToken<T>` argument of exactly that type, because
  * the producer has already encoded the payload. `ReturnedToken<never>`, from an
  * opaque producer or an explicit index, is unchecked: it fits any SignedToken
- * argument. A plain `TokenReference` fits only an opaque argument.
+ * argument. A plain `TokenReference` fits only an opaque argument. A token of
+ * one of several types ({@link AnyOf}) narrows to one with `as`.
  */
-export interface ReturnedToken<T = never> extends TokenReference {
+export type ReturnedToken<T = never> = TokenReference & {
   /** Type only, never set. The function type makes `T` an exact match. */
   readonly [grantPayloadType]: (payload: T) => T;
+} & ([T] extends [AnyOf<infer M>] ? NarrowableToken<M> : unknown);
+
+/** A returned token of one of several payload types, keyed by declared name. */
+export interface NarrowableToken<M extends Record<string, unknown>> {
+  /**
+   * This token as one of its payload types, by the member's declared name.
+   * Which member the token holds is for the caller to know; the consuming
+   * contract checks the payload.
+   *
+   * @throws If no member, or more than one, has that name.
+   */
+  as<K extends keyof M & string>(name: K): ReturnedToken<M[K]>;
 }
 
 /**
@@ -157,21 +174,45 @@ export function returnedToken(
   ) {
     throw new RangeError("Invalid returned token position");
   }
-  const reference = Object.freeze({
-    kind: "returnedToken" as const,
-    call,
-    index: position,
-  });
-  if (index === undefined) typedReferences.add(reference);
-  return reference;
+  const payload = index === undefined && returnedPayloadTypes.get(call);
+  if (payload) return typedReference(call, payload);
+  return Object.freeze({ kind: "returnedToken", call, index: position });
 }
 
 /**
- * References from the one-argument {@link returnedToken}, the typed form,
- * whose payload type a consuming `.call()` checks. A reference by position
- * leaves the check to the contract.
+ * The payload type of each reference from the one-argument
+ * {@link returnedToken}, the typed form, which a consuming `.call()` checks.
+ * A reference by position leaves the check to the contract.
  */
-const typedReferences = new WeakSet<TokenReference>();
+const referencePayloads = new WeakMap<TokenReference, ContractType>();
+
+function typedReference(
+  call: ContractCall,
+  payload: ContractType,
+): TokenReference {
+  const reference: TokenReference & { as?: (name: string) => TokenReference } =
+    { kind: "returnedToken", call, index: 0 };
+  if (payload.v === ContractTypeKind.AnyOf) {
+    const members = payload.any_of;
+    reference.as = (name) => {
+      const matches = members.filter(
+        (member) =>
+          member.v === ContractTypeKind.Named &&
+          member.named.name.declared === name,
+      );
+      const [member] = matches;
+      if (member === undefined || matches.length > 1) {
+        throw new TypeError(
+          `The returned token's payload types have ${member === undefined ? "no" : "more than one"} member named "${name}"`,
+        );
+      }
+      return typedReference(call, member);
+    };
+  }
+  Object.freeze(reference);
+  referencePayloads.set(reference, payload);
+  return reference;
+}
 
 /**
  * Authorization recorded for one ABI token position of a constructed call: the
@@ -181,9 +222,9 @@ export type ContractCallToken = EncodedMintedToken | TokenReference;
 
 /**
  * The payload type of the token each call returns, for a call whose ABI
- * returns one typed SignedToken. TypeScript compares payload types by shape,
- * so two spec types with the same fields in another order look alike; the
- * spec types tell them apart.
+ * returns one SignedToken of a known payload type. TypeScript compares
+ * payload types by shape, so two spec types with the same fields in another
+ * order look alike; the spec types tell them apart.
  */
 const returnedPayloadTypes = new WeakMap<ContractCall, ContractType>();
 
@@ -194,12 +235,9 @@ export function recordReturnedPayloadType(
 ): void {
   if (
     returnType.v === ContractTypeKind.SignedToken &&
-    returnType.signed_token_preimage.preimage_type
+    returnType.signed_token_payload.v !== ContractTypeKind.Opaque
   ) {
-    returnedPayloadTypes.set(
-      call,
-      returnType.signed_token_preimage.preimage_type,
-    );
+    returnedPayloadTypes.set(call, returnType.signed_token_payload);
   }
 }
 
@@ -210,10 +248,8 @@ export function callAuthorizationWriter(
   return new SignedTokenWriter((value, payloadCodec, payloadType) => {
     if (tokenKind(value) === "returnedToken") {
       const ref = value as TokenReference;
-      const produced = typedReferences.has(ref)
-        ? returnedPayloadTypes.get(ref.call)
-        : undefined;
-      if (produced && payloadType && !sameValue(produced, payloadType)) {
+      const produced = referencePayloads.get(ref);
+      if (produced && payloadType && !sameValue(produced, payloadType())) {
         throw new TypeError(
           "The returned token's payload type differs from the payload type this argument takes",
         );

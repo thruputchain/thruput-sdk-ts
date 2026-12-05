@@ -9,7 +9,7 @@ import { contractDecodeFailed } from "./errors.js";
 import { isThruputError } from "../errors/thruputError.js";
 
 // Generated XDR counts envelope/option/container levels and value visits,
-// unlike schema-1's type levels and collection entries. Preflight remains the
+// unlike the schema's type levels and collection entries. Preflight remains the
 // authoritative schema limit; these bounds allow its accepted inputs to decode.
 export const contractSpecCodecLimits: CodecLimits = {
   maxDepth: 256,
@@ -17,10 +17,11 @@ export const contractSpecCodecLimits: CodecLimits = {
 };
 
 /**
- * Schema-1 tooling limits, mirrored by tools' contract_spec/bounded.rs.
+ * Schema-2 tooling limits, mirrored by tools' contract_spec/bounded.rs.
  * Count collection entries and type nodes (tuple elements count in both).
- * Type depth starts at one; named references are leaves, not expansions.
- * This bounds the generated decoder before it recurses or allocates lists.
+ * Type depth starts at one. A named reference's type arguments are read, but
+ * not its definition, so recursive named types end. This bounds the
+ * generated decoder before it recurses or allocates lists.
  */
 export function preflightContractSpec(bytes: Uint8Array): void {
   if (bytes.length > 16 * 1024 * 1024)
@@ -67,8 +68,11 @@ export function preflightContractSpec(bytes: Uint8Array): void {
       case ContractTypeKind.String:
       case ContractTypeKind.Bytes:
       case ContractTypeKind.Address:
+      case ContractTypeKind.Opaque:
         return;
       case ContractTypeKind.Option:
+      case ContractTypeKind.SignedToken:
+      case ContractTypeKind.Encoded:
         type(depth + 1);
         return;
       case ContractTypeKind.Vector:
@@ -77,13 +81,15 @@ export function preflightContractSpec(bytes: Uint8Array): void {
         reader.readUint32();
         return;
       case ContractTypeKind.Tuple:
+      case ContractTypeKind.AnyOf:
         list(() => type(depth + 1));
         return;
       case ContractTypeKind.Named:
         id();
+        list(() => type(depth + 1));
         return;
-      case ContractTypeKind.SignedToken:
-        if (reader.readBool()) type(depth + 1);
+      case ContractTypeKind.TypeParam:
+        string();
         return;
       default:
         throw contractDecodeFailed(`Unknown contract spec type ${kind}`);
@@ -113,6 +119,7 @@ export function preflightContractSpec(bytes: Uint8Array): void {
       id();
       switch (kind) {
         case ContractTypeDefKind.TypeDefStruct:
+          list(string);
           list(field);
           break;
         case ContractTypeDefKind.TypeDefEnum:
@@ -121,6 +128,7 @@ export function preflightContractSpec(bytes: Uint8Array): void {
           });
           break;
         case ContractTypeDefKind.TypeDefUnion:
+          list(string);
           list(() => {
             string();
             reader.readInt32();

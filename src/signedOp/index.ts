@@ -26,10 +26,10 @@
 export {
   defineSignedOperation,
   randomNonce,
-  type ContractTypeSelector,
   type DefineSignedOperationOptions,
   type Operation,
   type SignedOperation,
+  type SignedOperationFields,
   type SignedOperationRequest,
   type SignedOperationType,
 } from "./operation.js";

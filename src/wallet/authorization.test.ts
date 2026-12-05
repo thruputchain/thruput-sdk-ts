@@ -50,7 +50,7 @@ const gasLimit = gasAmount(500_000n);
 const uint: ContractType = { v: ContractTypeKind.U32 };
 const tokenType = (payload: ContractType): ContractType => ({
   v: ContractTypeKind.SignedToken,
-  signed_token_preimage: { preimage_type: payload },
+  signed_token_payload: payload,
 });
 
 const method = defineContractMethod<
@@ -225,6 +225,7 @@ describe("wallet call authorization", () => {
         v: ContractTypeDefKind.TypeDefStruct,
         struct_def: {
           name,
+          type_params: [],
           fields: fields.map((field) => ({
             name: contractSpecString(field),
             ty: { v: ContractTypeKind.U64 },
@@ -233,7 +234,10 @@ describe("wallet call authorization", () => {
       };
       return {
         def,
-        token: tokenType({ v: ContractTypeKind.Named, named: name }),
+        token: tokenType({
+          v: ContractTypeKind.Named,
+          named: { name: name, args: [] },
+        }),
       };
     };
     const producerFee = fee("producer", ["amount", "fee"]);
@@ -325,7 +329,7 @@ describe("wallet call authorization", () => {
           publicName: "grant",
           type: {
             v: ContractTypeKind.SignedToken,
-            signed_token_preimage: { preimage_type: null },
+            signed_token_payload: { v: ContractTypeKind.Opaque },
           },
         },
       ],

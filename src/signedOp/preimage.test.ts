@@ -15,8 +15,9 @@ import {
   ContractTypeKind,
   codec as contractSpecCodec,
   contractSpecString,
-  type ContractTypeDef,
+  type ContractSpec,
   type ContractSpecId,
+  type ContractTypeDef,
 } from "@thruputchain/contract-spec";
 import { SIGNED_OP } from "../derivation/domainSeparator.js";
 import { defineSignedOperation } from "./operation.js";
@@ -39,6 +40,7 @@ interface Vector {
   label: string;
   type_name: string;
   type_def_cxs_hex: string;
+  type_ref_cxs_hex: string;
   network_hex: string;
   verifying_contract_hex: string;
   block_expiry_height: string;
@@ -73,6 +75,7 @@ const typeDefs: ContractTypeDef[] = [
     v: ContractTypeDefKind.TypeDefStruct,
     struct_def: {
       name: specId("Grant"),
+      type_params: [],
       fields: [{ name: s("amount"), ty: { v: ContractTypeKind.U64 } }],
     },
   },
@@ -80,6 +83,7 @@ const typeDefs: ContractTypeDef[] = [
     v: ContractTypeDefKind.TypeDefStruct,
     struct_def: {
       name: specId("Revoke"),
+      type_params: [],
       fields: [{ name: s("id"), ty: { v: ContractTypeKind.U64 } }],
     },
   },
@@ -87,6 +91,7 @@ const typeDefs: ContractTypeDef[] = [
     v: ContractTypeDefKind.TypeDefStruct,
     struct_def: {
       name: specId("Transfer"),
+      type_params: [],
       fields: [
         { name: s("to"), ty: { v: ContractTypeKind.Address } },
         { name: s("amount"), ty: { v: ContractTypeKind.U64 } },
@@ -94,6 +99,50 @@ const typeDefs: ContractTypeDef[] = [
     },
   },
 ];
+
+/**
+ * Signing helpers for the payload type `typeName`, from a wallet spec whose
+ * `execute_signed_op` takes `Operation<typeName>`.
+ */
+function operationFor(typeName: string) {
+  const operation = specId("Operation");
+  const spec: ContractSpec = {
+    interfaces: [
+      {
+        name: s("SignedOp"),
+        vers: s("0.2.0"),
+        throws: [],
+        methods: [
+          {
+            name: s("execute_signed_op"),
+            args: [
+              {
+                name: s("op"),
+                ty: {
+                  v: ContractTypeKind.Named,
+                  named: {
+                    name: operation,
+                    args: [
+                      {
+                        v: ContractTypeKind.Named,
+                        named: { name: specId(typeName), args: [] },
+                      },
+                    ],
+                  },
+                },
+              },
+            ],
+            return_type: { v: ContractTypeKind.Void },
+            effect: null,
+          },
+        ],
+      },
+    ],
+    type_defs: typeDefs,
+    events: [],
+  };
+  return defineSignedOperation({ spec });
+}
 
 /** The payload value behind each vector, keyed by label. */
 const bodies: Record<string, unknown> = {
@@ -120,8 +169,8 @@ function requestOf(v: Vector) {
 describe("golden vectors (signed_op)", () => {
   it("loads the expected vector category", () => {
     expect(vectorFile.category).toBe("signed_op");
-    // 2: the nonce/expiry pair became a Uniquifier, encoded expiry-first.
-    expect(vectorFile.version).toBe(2);
+    // 3: the signed message binds the payload's type reference.
+    expect(vectorFile.version).toBe(3);
     expect(vectorFile.vectors.length).toBeGreaterThan(0);
     for (const v of vectorFile.vectors) {
       expect(bodies, `no payload value for vector ${v.label}`).toHaveProperty(
@@ -137,15 +186,25 @@ describe("golden vectors (signed_op)", () => {
   it.each(vectorFile.vectors.map((v) => [v.label, v] as const))(
     "%s: payload type definition encodes to type_def_cxs_hex",
     (_label, v) => {
-      const operation = defineSignedOperation({
-        typeDefs,
-        typeName: v.type_name,
-      });
+      const operation = operationFor(v.type_name);
       expect(
         toHex(
           serializeCxs(operation.typeDef, contractSpecCodec.ContractTypeDef),
         ),
       ).toBe(v.type_def_cxs_hex);
+    },
+  );
+
+  it.each(vectorFile.vectors.map((v) => [v.label, v] as const))(
+    "%s: payload type reference encodes to type_ref_cxs_hex, after its definition",
+    (_label, v) => {
+      const operation = operationFor(v.type_name);
+      expect(
+        toHex(serializeCxs(operation.type, contractSpecCodec.ContractType)),
+      ).toBe(v.type_ref_cxs_hex);
+      expect(
+        v.signed_message_hex.includes(v.type_def_cxs_hex + v.type_ref_cxs_hex),
+      ).toBe(true);
     },
   );
 
@@ -169,10 +228,7 @@ describe("golden vectors (signed_op)", () => {
   it.each(vectorFile.vectors.map((v) => [v.label, v] as const))(
     "%s: payload value encodes to body_cxs_hex",
     (_label, v) => {
-      const operation = defineSignedOperation({
-        typeDefs,
-        typeName: v.type_name,
-      });
+      const operation = operationFor(v.type_name);
       expect(toHex(operation.encodeBody(bodies[v.label]))).toBe(v.body_cxs_hex);
     },
   );
@@ -180,10 +236,7 @@ describe("golden vectors (signed_op)", () => {
   it.each(vectorFile.vectors.map((v) => [v.label, v] as const))(
     "%s: signed message matches signed_message_hex",
     (_label, v) => {
-      const operation = defineSignedOperation({
-        typeDefs,
-        typeName: v.type_name,
-      });
+      const operation = operationFor(v.type_name);
       expect(toHex(operation.preimage(requestOf(v)))).toBe(
         v.signed_message_hex,
       );
@@ -193,15 +246,13 @@ describe("golden vectors (signed_op)", () => {
   it.each(vectorFile.vectors.map((v) => [v.label, v] as const))(
     "%s: signedOperationPreimage over raw body bytes agrees",
     (_label, v) => {
-      const operation = defineSignedOperation({
-        typeDefs,
-        typeName: v.type_name,
-      });
+      const operation = operationFor(v.type_name);
       const request = requestOf(v);
       const message = signedOperationPreimage({
         network: request.network,
         verifyingContract: request.verifyingContract,
         typeDef: operation.typeDef,
+        type: operation.type,
         blockExpiryHeight: blockHeight(request.blockExpiryHeight),
         nonce: request.nonce,
         body: fromHex(v.body_cxs_hex),

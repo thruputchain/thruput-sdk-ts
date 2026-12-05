@@ -28,13 +28,17 @@ describe("buildNamedCodecs with recursive types", () => {
       v: ContractTypeDefKind.TypeDefStruct,
       struct_def: {
         name: specId("Forest"),
+        type_params: [],
         fields: [
           {
             name: s("trees"),
             ty: {
               v: ContractTypeKind.Vector,
               vector: {
-                element: { v: ContractTypeKind.Named, named: specId("Forest") },
+                element: {
+                  v: ContractTypeKind.Named,
+                  named: { name: specId("Forest"), args: [] },
+                },
                 max_len: 4294967295n,
               },
             },
@@ -47,6 +51,7 @@ describe("buildNamedCodecs with recursive types", () => {
       v: ContractTypeDefKind.TypeDefStruct,
       struct_def: {
         name: specId("Tree"),
+        type_params: [],
         fields: [
           { name: s("value"), ty: { v: ContractTypeKind.U32 } },
           {
@@ -55,7 +60,7 @@ describe("buildNamedCodecs with recursive types", () => {
               v: ContractTypeKind.Option,
               option_inner: {
                 v: ContractTypeKind.Named,
-                named: specId("Tree"),
+                named: { name: specId("Tree"), args: [] },
               },
             },
           },
@@ -65,7 +70,7 @@ describe("buildNamedCodecs with recursive types", () => {
               v: ContractTypeKind.Option,
               option_inner: {
                 v: ContractTypeKind.Named,
-                named: specId("Tree"),
+                named: { name: specId("Tree"), args: [] },
               },
             },
           },
@@ -155,6 +160,7 @@ describe("buildNamedCodecs spec ids", () => {
     v: ContractTypeDefKind.TypeDefStruct,
     struct_def: {
       name: { ...specId("Point"), module_path: s(module_path) },
+      type_params: [],
       fields: [{ name: s(field), ty: { v: ContractTypeKind.U32 } }],
     },
   });
