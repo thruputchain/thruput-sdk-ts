@@ -1,4 +1,5 @@
 import { CxsWriter, type XdrCodec } from "@thruputchain/xdr";
+import type { ContractType } from "./spec.js";
 
 declare const signedTokenPreimageBrand: unique symbol;
 
@@ -34,17 +35,18 @@ export function isSignedToken(value: unknown): value is SignedToken {
 /**
  * Codec for a signed-token position. It writes and reads no bytes, since the
  * token's handle never travels in calldata or return data. Given a
- * {@link SignedTokenWriter}, it passes the value and `payloadCodec`, the
- * codec of the token's payload type if the spec declares one, to the writer's
- * collector, in the order the arguments encode.
+ * {@link SignedTokenWriter}, it passes the value, and the codec and spec type
+ * of the token's payload if the spec declares one, to the writer's collector,
+ * in the order the arguments encode.
  */
 export function signedTokenCodec(
   payloadCodec?: () => XdrCodec<unknown>,
+  payloadType?: ContractType,
 ): XdrCodec<SignedToken> {
   return {
     encode(writer, value) {
       if (writer instanceof SignedTokenWriter) {
-        writer.collect(value, payloadCodec);
+        writer.collect(value, payloadCodec, payloadType);
       } else if (!isSignedToken(value)) {
         throw new TypeError("SignedToken expected a signed-token placeholder");
       }
@@ -61,6 +63,7 @@ export class SignedTokenWriter extends CxsWriter {
     readonly collect: (
       value: unknown,
       payloadCodec: (() => XdrCodec<unknown>) | undefined,
+      payloadType: ContractType | undefined,
     ) => void,
   ) {
     super();

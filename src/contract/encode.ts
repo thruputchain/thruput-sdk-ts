@@ -289,6 +289,7 @@ function resolveUncachedCodec(
       const payload = ty.signed_token_preimage.preimage_type;
       return signedTokenCodec(
         payload ? () => resolveCodec(payload, namedCodecs) : undefined,
+        payload ?? undefined,
       ) as XdrCodec<unknown>;
     }
     default: {

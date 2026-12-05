@@ -6,6 +6,10 @@ import {
   NATIVE_TOKEN_ADDRESS,
   type AuthTokenNode,
 } from "@thruputchain/protocol";
+import {
+  contractSpecString,
+  ContractTypeDefKind,
+} from "@thruputchain/contract-spec";
 import { describe, expect, it } from "vitest";
 import { describeDefaultWalletRequests } from "../actions/public/decodeWalletRequests.js";
 import {
@@ -19,6 +23,7 @@ import {
   type AuthorizedCallArgs,
   type ContractMethod,
   type ContractType,
+  type ContractTypeDef,
   type FixedArray,
   type SignedToken,
   type TokenReference,
@@ -203,6 +208,72 @@ describe("wallet call authorization", () => {
         },
       }),
     ).toThrow("accepts only mint descriptors");
+  });
+
+  it("rejects a returned token whose payload is another spec type", () => {
+    // TypeScript sees both payloads as `{ amount: bigint; fee: bigint }`, but
+    // the two specs list the fields in opposite orders, so they encode apart.
+    type Fee = { amount: bigint; fee: bigint };
+    const fee = (crate: string, fields: readonly string[]) => {
+      const name = {
+        crate_name: contractSpecString(crate),
+        major: contractSpecString("0.1"),
+        module_path: contractSpecString(crate),
+        declared: contractSpecString("Fee"),
+      };
+      const def: ContractTypeDef = {
+        v: ContractTypeDefKind.TypeDefStruct,
+        struct_def: {
+          name,
+          fields: fields.map((field) => ({
+            name: contractSpecString(field),
+            ty: { v: ContractTypeKind.U64 },
+          })),
+        },
+      };
+      return {
+        def,
+        token: tokenType({ v: ContractTypeKind.Named, named: name }),
+      };
+    };
+    const producerFee = fee("producer", ["amount", "fee"]);
+    const consumerFee = fee("consumer", ["fee", "amount"]);
+    const producer = (payload: typeof producerFee) =>
+      defineContractMethod<void, SignedToken<Fee>, never>({
+        entrypoint: contractEntrypointID(new Uint8Array(8)),
+        args: [],
+        returnType: payload.token,
+        throws: [],
+        codecs: createContractCodecContext([payload.def]),
+      });
+    const consumer = defineContractMethod<
+      { grant: SignedToken<Fee> },
+      void,
+      never
+    >({
+      entrypoint: contractEntrypointID(new Uint8Array(8).fill(1)),
+      args: [
+        { abiName: "grant", publicName: "grant", type: consumerFee.token },
+      ],
+      returnType: { v: ContractTypeKind.Void },
+      throws: [],
+      codecs: createContractCodecContext([consumerFee.def]),
+    });
+    const redeem = (payload: typeof producerFee) =>
+      consumer.call({
+        address: target,
+        gasLimit,
+        args: {
+          grant: returnedToken(
+            producer(payload).call({ address: target, gasLimit }),
+          ),
+        },
+      });
+
+    expect(() => redeem(producerFee)).toThrow(
+      "The returned token's payload type differs from the payload type this argument takes",
+    );
+    expect(redeem(consumerFee).authorization).toHaveLength(1);
   });
 
   it("mints one grant for each position that holds a descriptor", () => {

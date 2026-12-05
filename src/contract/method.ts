@@ -46,6 +46,7 @@ import { toAssumedAuth } from "../actions/viewAuthClaim.js";
 import type { ContractType } from "./spec.js";
 import {
   callAuthorizationWriter,
+  recordReturnedPayloadType,
   type AuthorizedCallArgs,
   type ContractCallToken,
 } from "./authorization.js";
@@ -501,7 +502,7 @@ export function defineContractMethodWithExceptions<
         );
       }
       const authorization: ContractCallToken[] = [];
-      return {
+      const call = {
         invocation: {
           invoked_address: contractAddress(new Uint8Array(options.address)),
           entrypoint: copyEntrypoint(entrypoint),
@@ -514,6 +515,8 @@ export function defineContractMethodWithExceptions<
         method,
         ...(authorization.length > 0 && { authorization }),
       };
+      recordReturnedPayloadType(call, definition.returnType);
+      return call;
     },
     get entrypoint() {
       return copyEntrypoint(entrypoint);

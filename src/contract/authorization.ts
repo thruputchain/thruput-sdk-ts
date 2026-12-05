@@ -8,6 +8,7 @@ import {
 import type { FixedArray, XdrCodec } from "@thruputchain/xdr";
 import type { ContractCall } from "./method.js";
 import { SignedTokenWriter, type SignedToken } from "./signedToken.js";
+import { ContractTypeKind, type ContractType } from "./spec.js";
 
 declare const grantPayloadType: unique symbol;
 
@@ -130,6 +131,10 @@ export function mintTokenFromNode(node: AuthTokenNode): EncodedMintedToken {
  * Reference the sole token returned by a call whose ABI returns SignedToken.
  * The batch must contain this exact call object once, before the consumer;
  * a copy of the call is a different call.
+ *
+ * TypeScript compares payload types by shape, so the consuming call's
+ * `.call()` also checks that the producer's spec and the argument's spec
+ * give the same payload type, when both give one.
  */
 export function returnedToken<T>(
   call: ContractCall<SignedToken<T>>,
@@ -153,19 +158,68 @@ export function returnedToken(call: ContractCall, index = 0): TokenReference {
  */
 export type ContractCallToken = EncodedMintedToken | TokenReference;
 
+/**
+ * The payload type of the token each call returns, for a call whose ABI
+ * returns one typed SignedToken. TypeScript compares payload types by shape,
+ * so two spec types with the same fields in another order look alike; the
+ * spec types tell them apart.
+ */
+const returnedPayloadTypes = new WeakMap<ContractCall, ContractType>();
+
+/** @internal Record the payload type of the token `call` returns. */
+export function recordReturnedPayloadType(
+  call: ContractCall,
+  returnType: ContractType,
+): void {
+  if (
+    returnType.v === ContractTypeKind.SignedToken &&
+    returnType.signed_token_preimage.preimage_type
+  ) {
+    returnedPayloadTypes.set(
+      call,
+      returnType.signed_token_preimage.preimage_type,
+    );
+  }
+}
+
 /** @internal */
 export function callAuthorizationWriter(
   tokens: ContractCallToken[],
 ): SignedTokenWriter {
-  return new SignedTokenWriter((value, payloadCodec) => {
+  return new SignedTokenWriter((value, payloadCodec, payloadType) => {
     if (tokenKind(value) === "returnedToken") {
       const ref = value as TokenReference;
+      const produced = returnedPayloadTypes.get(ref.call);
+      if (produced && payloadType && !sameValue(produced, payloadType)) {
+        throw new TypeError(
+          "The returned token's payload type differs from the payload type this argument takes",
+        );
+      }
       tokens.push(returnedToken(ref.call, ref.index));
     } else {
       const node = encodeGrant(mintDescriptor(value), payloadCodec);
       tokens.push({ kind: "encodedMintedToken", node });
     }
   });
+}
+
+/** Deep equality of two spec values: plain objects, arrays and primitives. */
+function sameValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || !a || !b) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const keys = Object.keys(a);
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every(
+      (key) =>
+        Object.hasOwn(b, key) &&
+        sameValue(
+          (a as Record<string, unknown>)[key],
+          (b as Record<string, unknown>)[key],
+        ),
+    )
+  );
 }
 
 function tokenKind(value: unknown): unknown {
