@@ -259,21 +259,22 @@ describe("wallet call authorization", () => {
       throws: [],
       codecs: createContractCodecContext([consumerFee.def]),
     });
-    const redeem = (payload: typeof producerFee) =>
-      consumer.call({
-        address: target,
-        gasLimit,
-        args: {
-          grant: returnedToken(
-            producer(payload).call({ address: target, gasLimit }),
-          ),
-        },
-      });
+    const issue = (payload: typeof producerFee) =>
+      producer(payload).call({ address: target, gasLimit });
+    const redeem = (
+      grant: AuthorizedCallArgs<{ grant: SignedToken<Fee> }>["grant"],
+    ) => consumer.call({ address: target, gasLimit, args: { grant } });
 
-    expect(() => redeem(producerFee)).toThrow(
+    expect(() => redeem(returnedToken(issue(producerFee)))).toThrow(
       "The returned token's payload type differs from the payload type this argument takes",
     );
-    expect(redeem(consumerFee).authorization).toHaveLength(1);
+    expect(
+      redeem(returnedToken(issue(consumerFee))).authorization,
+    ).toHaveLength(1);
+    // A reference by position leaves the check to the contract.
+    expect(
+      redeem(returnedToken(issue(producerFee), 0)).authorization,
+    ).toHaveLength(1);
   });
 
   it("mints one grant for each position that holds a descriptor", () => {

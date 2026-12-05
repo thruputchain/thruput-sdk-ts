@@ -145,12 +145,33 @@ export function returnedToken<T>(
  * a position past the call's returned tokens.
  */
 export function returnedToken(call: ContractCall, index: number): ReturnedToken;
-export function returnedToken(call: ContractCall, index = 0): TokenReference {
-  if (!Number.isSafeInteger(index) || index < 0 || index > 0xffff_ffff) {
+export function returnedToken(
+  call: ContractCall,
+  index?: number,
+): TokenReference {
+  const position = index ?? 0;
+  if (
+    !Number.isSafeInteger(position) ||
+    position < 0 ||
+    position > 0xffff_ffff
+  ) {
     throw new RangeError("Invalid returned token position");
   }
-  return Object.freeze({ kind: "returnedToken", call, index });
+  const reference = Object.freeze({
+    kind: "returnedToken" as const,
+    call,
+    index: position,
+  });
+  if (index === undefined) typedReferences.add(reference);
+  return reference;
 }
+
+/**
+ * References from the one-argument {@link returnedToken}, the typed form,
+ * whose payload type a consuming `.call()` checks. A reference by position
+ * leaves the check to the contract.
+ */
+const typedReferences = new WeakSet<TokenReference>();
 
 /**
  * Authorization recorded for one ABI token position of a constructed call: the
@@ -189,7 +210,9 @@ export function callAuthorizationWriter(
   return new SignedTokenWriter((value, payloadCodec, payloadType) => {
     if (tokenKind(value) === "returnedToken") {
       const ref = value as TokenReference;
-      const produced = returnedPayloadTypes.get(ref.call);
+      const produced = typedReferences.has(ref)
+        ? returnedPayloadTypes.get(ref.call)
+        : undefined;
       if (produced && payloadType && !sameValue(produced, payloadType)) {
         throw new TypeError(
           "The returned token's payload type differs from the payload type this argument takes",
