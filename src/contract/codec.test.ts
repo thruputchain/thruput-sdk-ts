@@ -585,6 +585,39 @@ describe("generic types", () => {
     );
   });
 
+  it("counts nesting through Encoded toward the reader's depth limit", () => {
+    // `L { next: Option<Encoded<L>> }`: each level is a fresh byte string,
+    // but not a fresh budget.
+    const context = createContractCodecContext([
+      struct(
+        "L",
+        [],
+        [
+          [
+            "next",
+            {
+              v: ContractTypeKind.Option,
+              option_inner: {
+                v: ContractTypeKind.Encoded,
+                encoded_inner: named("L"),
+              },
+            },
+          ],
+        ],
+      ),
+    ]);
+    const codec = createContractCodec(context, named("L"));
+    let data = bytesOf((w) => BoolCodec.encode(w, false));
+    for (let level = 0; level < 200; level++) {
+      const inner = data;
+      data = bytesOf((w) => {
+        BoolCodec.encode(w, true);
+        VarOpaqueCodec(0xffffffff).encode(w, inner);
+      });
+    }
+    expect(() => codec.decode(data)).toThrow("depth");
+  });
+
   it("reads each argument in the scope that named it", () => {
     // `Wrap<U> { e: Either<U>, o: Option<U> }`, `Either<T> { L(T), R(Vec<T>) }`:
     // through a union. `Vec<T>` with `T = u8` is an array of `T`, as its

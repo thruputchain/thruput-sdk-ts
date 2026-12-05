@@ -54,7 +54,11 @@ export interface TokenReference {
 export type ReturnedToken<T = never> = TokenReference & {
   /** Type only, never set. The function type makes `T` an exact match. */
   readonly [grantPayloadType]: (payload: T) => T;
-} & ([T] extends [AnyOf<infer M>] ? NarrowableToken<M> : unknown);
+} & ([T] extends [never]
+    ? unknown
+    : [T] extends [AnyOf<infer M>]
+      ? NarrowableToken<M>
+      : unknown);
 
 /** A returned token of one of several payload types, keyed by declared name. */
 export interface NarrowableToken<M extends Record<string, unknown>> {
@@ -245,11 +249,11 @@ export function recordReturnedPayloadType(
 export function callAuthorizationWriter(
   tokens: ContractCallToken[],
 ): SignedTokenWriter {
-  return new SignedTokenWriter((value, payloadCodec, payloadType) => {
+  return new SignedTokenWriter((value, payloadCodec, payloadIs) => {
     if (tokenKind(value) === "returnedToken") {
       const ref = value as TokenReference;
       const produced = referencePayloads.get(ref);
-      if (produced && payloadType && !sameValue(produced, payloadType())) {
+      if (produced && payloadIs && !payloadIs(produced)) {
         throw new TypeError(
           "The returned token's payload type differs from the payload type this argument takes",
         );
@@ -260,25 +264,6 @@ export function callAuthorizationWriter(
       tokens.push({ kind: "encodedMintedToken", node });
     }
   });
-}
-
-/** Deep equality of two spec values: plain objects, arrays and primitives. */
-function sameValue(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (typeof a !== "object" || typeof b !== "object" || !a || !b) return false;
-  if (Array.isArray(a) !== Array.isArray(b)) return false;
-  const keys = Object.keys(a);
-  return (
-    keys.length === Object.keys(b).length &&
-    keys.every(
-      (key) =>
-        Object.hasOwn(b, key) &&
-        sameValue(
-          (a as Record<string, unknown>)[key],
-          (b as Record<string, unknown>)[key],
-        ),
-    )
-  );
 }
 
 function tokenKind(value: unknown): unknown {

@@ -15,7 +15,7 @@ import {
 } from "./spec.js";
 import {
   registerGenericCodecs,
-  resolveCodec,
+  resolveScopedCodec,
   type GenericCodec,
   type TypeArguments,
 } from "./encode.js";
@@ -112,14 +112,14 @@ function structCodec(
       }
       const obj = val as Record<string, unknown>;
       for (const field of structDef.fields) {
-        const fieldCodec = resolveCodec(field.ty, codecs, scope);
+        const fieldCodec = resolveScopedCodec(field.ty, codecs, scope);
         fieldCodec.encode(w, ownProperty(obj, field.name, `Struct "${name}"`));
       }
     },
     decode(r) {
       const obj: Record<string, unknown> = {};
       for (const field of structDef.fields) {
-        const fieldCodec = resolveCodec(field.ty, codecs, scope);
+        const fieldCodec = resolveScopedCodec(field.ty, codecs, scope);
         defineRecordValue(obj, field.name, fieldCodec.decode(r));
       }
       return obj;
@@ -222,7 +222,7 @@ function encodeUnionCase(
             `Tuple union case requires own value at index ${i}`,
           );
         }
-        const c = resolveCodec(type, codecs, scope);
+        const c = resolveScopedCodec(type, codecs, scope);
         c.encode(w, arr[i]);
       }
       break;
@@ -233,7 +233,7 @@ function encodeUnionCase(
       }
       const fields = value as Record<string, unknown>;
       for (const field of caseType.struct_fields) {
-        const c = resolveCodec(field.ty, codecs, scope);
+        const c = resolveScopedCodec(field.ty, codecs, scope);
         c.encode(w, ownProperty(fields, field.name, "Struct union case"));
       }
       break;
@@ -259,7 +259,7 @@ function decodeUnionCase(
       return { case: caseName };
     case ContractUnionCaseKind.UnionCaseTuple: {
       const value = caseType.tuple.map((ty) => {
-        const c = resolveCodec(ty, codecs, scope);
+        const c = resolveScopedCodec(ty, codecs, scope);
         return c.decode(r);
       });
       return { case: caseName, value };
@@ -267,7 +267,7 @@ function decodeUnionCase(
     case ContractUnionCaseKind.UnionCaseStruct: {
       const value: Record<string, unknown> = {};
       for (const field of caseType.struct_fields) {
-        const c = resolveCodec(field.ty, codecs, scope);
+        const c = resolveScopedCodec(field.ty, codecs, scope);
         defineRecordValue(value, field.name, c.decode(r));
       }
       return { case: caseName, value };

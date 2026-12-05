@@ -153,26 +153,28 @@ export function randomNonce(): bigint {
  * caller. This is the client half, producing the `Operation` and signature
  * that contract expects.
  *
+ * A contract's generated binding exports `signedOperation`, bound to its
+ * request type the same way; call this for a spec read at run time.
+ *
  * @example
  * ```ts
- * import {
- *   defineSignedOperation,
- *   randomNonce,
- * } from "@thruputchain/client/signed-op";
- * import { spec, MyWallet, type my_wallet } from "./generated/my_wallet.js";
+ * import { defineSignedOperation, randomNonce } from "@thruputchain/client/signed-op";
+ * import { SignedOp } from "@thruputchain/client/contracts";
  *
- * const transfer = defineSignedOperation<my_wallet.v0_1.Transfer>({ spec });
- * const { op, signature } = await transfer.sign(signer, {
+ * const signing = defineSignedOperation<MyRequest>({ spec: walletSpec });
+ * const { op, signature } = await signing.sign(signer, {
  *   client,
  *   verifyingContract: walletAddress,
  *   blockExpiryHeight: currentHeight + 100n,
  *   nonce: randomNonce(),
  *   body: { to: recipient, amount: 42n },
  * });
- * const call = MyWallet.v0_2.executeSignedOp.call({
+ * // With no binding for the wallet, the standard binding takes the body as
+ * // its encoding.
+ * const call = SignedOp.v0_2.executeSignedOp.call({
  *   address: walletAddress,
  *   gasLimit,
- *   args: { op, signature },
+ *   args: { op: { ...op, body: signing.encodeBody(op.body) }, signature },
  * });
  * ```
  *
@@ -280,9 +282,14 @@ function requestType(
     );
   }
   const [request] = op.named.args;
-  if (request?.v !== ContractTypeKind.Named) {
+  if (request?.v === ContractTypeKind.Opaque) {
     throw new Error(
       "The spec's SignedOp.execute_signed_op names no request type: it is the interface's own spec, which takes Operation<Opaque>; use the verifying contract's spec",
+    );
+  }
+  if (request?.v !== ContractTypeKind.Named) {
+    throw new Error(
+      "The spec's SignedOp.execute_signed_op takes Operation<T> for a T that is not a named type",
     );
   }
   return request;
