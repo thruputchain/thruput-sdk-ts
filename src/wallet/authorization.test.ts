@@ -584,6 +584,8 @@ export function authorizationTypeChecks() {
   });
   spend(returnedToken(issued));
   spend(returnedToken(permit, 0));
+  // @ts-expect-error An unchecked token has no payload types to narrow.
+  returnedToken(permit, 0).as("PermitGrant");
   // An opaque position accepts any returned token.
   consumeOpaque.call({ ...options, args: { grant: returnedToken(permit) } });
   // A reference whose type was discarded fits only an opaque argument.

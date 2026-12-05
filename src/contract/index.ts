@@ -7,13 +7,7 @@
  *
  * @module
  */
-export {
-  encodeCalldata,
-  decodeCalldata,
-  resolveCodec,
-  type TypeArgument,
-  type TypeArguments,
-} from "./encode.js";
+export { encodeCalldata, decodeCalldata, resolveCodec } from "./encode.js";
 export {
   createContractCallDecoder,
   type SpecDecodedCall,

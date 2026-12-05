@@ -770,21 +770,25 @@ await wallet.executeCallsAndWait({
 
 For a permit issued by a deployed SignedOp verifier, build its call from the
 signed operation and pass a reference to its sole token output into the spend.
-Include both calls in the same batch in producer-first order.
+Include both calls in the same batch in producer-first order. The verifier's
+own binding types the token as one of its grant types; narrow it to the one
+the spend takes.
 
 ```ts
 import { returnedToken } from "@thruputchain/client";
-import { SignedOp } from "@thruputchain/client/contracts";
+import { SignedOp } from "./generated/permit_wallet.js";
 
+// `signed` is the `{ op, signature }` from the verifier's `signedOperation`;
+// see Signed operations below.
 const issue = SignedOp.v0_2.executeSignedOp.call({
   address: verifier,
   gasLimit: gasAmount(2_000_000n),
-  args: signedOperation,
+  args: signed,
 });
 const spendPermit = ERC20Permit.v0_1.transferFromSigned.call({
   address: NATIVE_TOKEN_ADDRESS,
   gasLimit: gasAmount(500_000n),
-  args: { grant: returnedToken(issue), receiver, amount },
+  args: { grant: returnedToken(issue).as("PermitGrant"), receiver, amount },
 });
 await wallet.executeCallsAndWait({
   calls: [issue, spendPermit],

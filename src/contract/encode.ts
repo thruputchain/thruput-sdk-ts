@@ -1,5 +1,7 @@
 import type { Calldata } from "@thruputchain/protocol";
 import {
+  type DecodeBudget,
+  type EncodeBudget,
   withCodecBudget,
   fixedArray,
   FixedOpaqueCodec,
@@ -87,14 +89,14 @@ const resolvedCodecCaches = new WeakMap<
 >();
 
 /**
- * The type arguments in scope while a generic definition's fields are coded,
- * by parameter name. An argument is read in the scope that named it rather
- * than copied into the definition, so coding a value costs what the value
- * holds, not the size its type would have written out in full.
+ * @internal The type arguments in scope while a generic definition's fields
+ * are coded, by parameter name. An argument is read in the scope that named
+ * it rather than copied into the definition, so coding a value costs what the
+ * value holds, not the size its type would have written out in full.
  */
 export type TypeArguments = ReadonlyMap<string, TypeArgument>;
 
-/** One entry of {@link TypeArguments}. */
+/** @internal One entry of {@link TypeArguments}. */
 export interface TypeArgument {
   /** The argument as the spec writes it. */
   readonly type: ContractType;
@@ -200,13 +202,23 @@ function requireArrayCodec<T>(codec: XdrCodec<T[]>): XdrCodec<T[]> {
  * Resolve a contract-spec type into the XDR/CXS codec used to encode values.
  *
  * Pass `namedCodecs` when resolving named structs, enums, or unions from a
- * contract spec. Build that map with {@link buildNamedCodecs}. `scope` holds
- * the type arguments of the generic definition `ty` appears in, if any.
+ * contract spec. Build that map with {@link buildNamedCodecs}.
  */
 export function resolveCodec(
   ty: ContractType,
   namedCodecs?: Record<string, XdrCodec<unknown>>,
-  scope?: TypeArguments,
+): XdrCodec<unknown> {
+  return resolveScopedCodec(ty, namedCodecs, undefined);
+}
+
+/**
+ * @internal {@link resolveCodec} for a type inside a generic definition,
+ * whose type arguments `scope` holds.
+ */
+export function resolveScopedCodec(
+  ty: ContractType,
+  namedCodecs: Record<string, XdrCodec<unknown>> | undefined,
+  scope: TypeArguments | undefined,
 ): XdrCodec<unknown> {
   // A named definition owns its value-level budget wrapper, and a type
   // argument's codec already has one.
@@ -258,43 +270,60 @@ function typeArgument(
 }
 
 /**
- * `ty` with every type parameter replaced by its argument: the concrete type
- * a token payload is compared by. Payload types are small, so the copy is.
+ * Whether `taken`, read in `scope`, is the concrete type `produced`: a token
+ * payload type, compared where a returned token is passed on. The walk
+ * follows `produced`, so it costs that type's size, not the size `taken`
+ * would have written out in full.
  */
-export function substituteType(
-  ty: ContractType,
+function sameType(
+  produced: ContractType,
+  taken: ContractType,
   scope: TypeArguments | undefined,
-): ContractType {
-  const sub = (inner: ContractType) => substituteType(inner, scope);
-  switch (ty.v) {
-    case ContractTypeKind.TypeParam: {
-      const argument = typeArgument(ty.type_param, scope);
-      return substituteType(argument.type, argument.scope);
-    }
+): boolean {
+  [taken, scope] = resolveTypeHead(taken, scope);
+  const same = (a: ContractType, b: ContractType) => sameType(a, b, scope);
+  const sameList = (a: ContractType[], b: ContractType[]) =>
+    a.length === b.length && a.every((type, index) => same(type, b[index]!));
+  switch (produced.v) {
     case ContractTypeKind.Named:
-      return { v: ty.v, named: { ...ty.named, args: ty.named.args.map(sub) } };
+      return (
+        taken.v === produced.v &&
+        specIdKey(taken.named.name) === specIdKey(produced.named.name) &&
+        sameList(produced.named.args, taken.named.args)
+      );
     case ContractTypeKind.Option:
-      return { v: ty.v, option_inner: sub(ty.option_inner) };
+      return (
+        taken.v === produced.v &&
+        same(produced.option_inner, taken.option_inner)
+      );
     case ContractTypeKind.Vector:
-      return {
-        v: ty.v,
-        vector: { ...ty.vector, element: sub(ty.vector.element) },
-      };
+      return (
+        taken.v === produced.v &&
+        taken.vector.max_len === produced.vector.max_len &&
+        same(produced.vector.element, taken.vector.element)
+      );
     case ContractTypeKind.Array:
-      return {
-        v: ty.v,
-        array: { ...ty.array, element: sub(ty.array.element) },
-      };
+      return (
+        taken.v === produced.v &&
+        taken.array.len === produced.array.len &&
+        same(produced.array.element, taken.array.element)
+      );
     case ContractTypeKind.Tuple:
-      return { v: ty.v, tuple: ty.tuple.map(sub) };
-    case ContractTypeKind.SignedToken:
-      return { v: ty.v, signed_token_payload: sub(ty.signed_token_payload) };
-    case ContractTypeKind.Encoded:
-      return { v: ty.v, encoded_inner: sub(ty.encoded_inner) };
+      return taken.v === produced.v && sameList(produced.tuple, taken.tuple);
     case ContractTypeKind.AnyOf:
-      return { v: ty.v, any_of: ty.any_of.map(sub) };
+      return taken.v === produced.v && sameList(produced.any_of, taken.any_of);
+    case ContractTypeKind.SignedToken:
+      return (
+        taken.v === produced.v &&
+        same(produced.signed_token_payload, taken.signed_token_payload)
+      );
+    case ContractTypeKind.Encoded:
+      return (
+        taken.v === produced.v &&
+        same(produced.encoded_inner, taken.encoded_inner)
+      );
     default:
-      return ty;
+      return taken.v === produced.v;
   }
 }
 
@@ -318,15 +347,20 @@ const AnyOfCodec = noValueCodec(
  * bytes hold exactly one value and nothing after it.
  */
 function encodedCodec(inner: XdrCodec<unknown>): XdrCodec<unknown> {
+  // The inner value is written and read through its own buffer, but under the
+  // outer budget: nesting through `Encoded` counts toward the same depth and
+  // work limits as any other nesting.
   return {
     encode(writer, value) {
       const encoded = new CxsWriter();
+      (encoded as { budget: EncodeBudget }).budget = writer.budget;
       inner.encode(encoded, value);
       BytesCodec.encode(writer, encoded.finish());
     },
     decode(reader) {
       const bytes = BytesCodec.decode(reader);
-      const encoded = new CxsReader(bytes, contractValueLimits(bytes.length));
+      const encoded = new CxsReader(bytes);
+      (encoded as { budget: DecodeBudget }).budget = reader.budget;
       const value = inner.decode(encoded);
       if (encoded.remaining !== 0) {
         throw new Error(
@@ -344,7 +378,7 @@ function resolveUncachedCodec(
   scope?: TypeArguments,
 ): XdrCodec<unknown> {
   const resolve = (inner: ContractType) =>
-    resolveCodec(inner, namedCodecs, scope);
+    resolveScopedCodec(inner, namedCodecs, scope);
   // Only a `u8` container the spec writes out is a `Uint8Array`: a `Vec<T>`
   // is an array of `T`, as its binding types it. The bytes are the same.
   const isU8 = (inner: ContractType) => inner.v === ContractTypeKind.U8;
@@ -438,17 +472,26 @@ function resolveUncachedCodec(
           new Map(
             generic.params.map((param, index) => {
               const type = args[index]!;
-              return [param, { type, codec: resolve(type), scope }];
+              // An argument that is itself a parameter is the outer one's
+              // argument, so scopes do not chain through recursion.
+              const argument =
+                type.v === ContractTypeKind.TypeParam
+                  ? typeArgument(type.type_param, scope)
+                  : { type, codec: resolve(type), scope };
+              return [param, argument];
             }),
           ),
         );
       }
       const codec =
-        args.length === 0 && namedCodecs && Object.hasOwn(namedCodecs, key)
+        namedCodecs && Object.hasOwn(namedCodecs, key)
           ? namedCodecs[key]
           : undefined;
       if (codec === undefined) {
         throw new Error(`No codec for named type "${formatSpecId(name)}".`);
+      }
+      if (args.length !== 0) {
+        throw new Error(`"${formatSpecId(name)}" takes no type arguments`);
       }
       return codec;
     }
@@ -474,7 +517,7 @@ function resolveUncachedCodec(
       }
       return signedTokenCodec(
         head.v === ContractTypeKind.AnyOf ? undefined : () => resolve(payload),
-        () => substituteType(payload, scope),
+        (produced) => sameType(produced, payload, scope),
       ) as XdrCodec<unknown>;
     }
     default: {
