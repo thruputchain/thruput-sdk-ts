@@ -12,7 +12,7 @@
  * {@link SignedOp} is the generated binding of the `SignedOp` standard
  * interface, and {@link thruput_signed_op_if} holds the types and error
  * values its crate declares (`thruput_signed_op_if.v0_1.error.SignedOpError`).
- * `SignedOp.v0_1.executeSignedOp` verifies an operation, consumes its pair, and
+ * `SignedOp.v0_2.executeSignedOp` verifies an operation, consumes its pair, and
  * mints the one auth token the operation authorizes. Tokens travel out of band
  * within the transaction, and the decoded result is a `SignedToken` placeholder.
  * Compose the verifier call and a consumer call through DefaultWallet with
@@ -26,10 +26,10 @@
 export {
   defineSignedOperation,
   randomNonce,
-  type ContractTypeSelector,
   type DefineSignedOperationOptions,
   type Operation,
   type SignedOperation,
+  type SignedOperationFields,
   type SignedOperationRequest,
   type SignedOperationType,
 } from "./operation.js";

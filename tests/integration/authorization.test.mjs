@@ -163,48 +163,65 @@ test(
           { administrator: sender.address, owner: owner.publicKey.ed25519 },
         ),
     );
+    // The request type comes from the wallet's spec: its execute_signed_op
+    // takes Operation<WalletRequest>.
+    const permits = defineSignedOperation({ spec: verifier.spec });
+    const signPermit = async () =>
+      permits.sign(owner, {
+        client,
+        verifyingContract: verifier.address,
+        blockExpiryHeight: (await client.getChainTip()).blockHeight + 100n,
+        nonce: randomNonce(),
+        body: {
+          case: "Permit",
+          value: [
+            {
+              token: NATIVE_TOKEN_ADDRESS,
+              spender: sender.address,
+              amount: 2_000n,
+            },
+          ],
+        },
+      });
+    const redeem = async (issue, grant) => {
+      const before = (await balance()).value;
+      const result = await execute([issue, spend(grant, 2_000n)]);
+      assert.deepEqual(result.values, [signedToken(), undefined]);
+      assert.equal(
+        (await balance(result.receipt.blockHeight)).value,
+        before + 2_000n,
+      );
+      await assert.rejects(execute([issue, spend(grant, 2_000n)]), (error) =>
+        isThruputError(error, "transactionFailed"),
+      );
+    };
+
     await t.test(
-      "forwards a SignedOp wallet's returned capability to ERC20Permit",
+      "forwards a SignedOp wallet's returned grant to ERC20Permit",
       async () => {
-        const tip = await client.getChainTip();
-        const operation = await defineSignedOperation({
-          typeName: "WalletRequest",
-          typeDefs: verifier.spec.type_defs,
-        }).sign(owner, {
-          network: client.network.networkHash,
-          verifyingContract: verifier.address,
-          blockExpiryHeight: tip.blockHeight + 100n,
-          nonce: randomNonce(),
-          body: {
-            case: "Permit",
-            value: [
-              {
-                token: NATIVE_TOKEN_ADDRESS,
-                spender: sender.address,
-                amount: 2_000n,
-              },
-            ],
-          },
-        });
-        const issue = SignedOp.v0_1.executeSignedOp.call({
+        const issue = fixtureMethod(
+          verifier.spec,
+          "SignedOp",
+          "execute_signed_op",
+        ).call({
           address: verifier.address,
           gasLimit: callGas,
-          args: operation,
+          args: await signPermit(),
         });
-        const before = (await balance()).value;
-        const result = await execute([
-          issue,
-          spend(returnedToken(issue), 2_000n),
-        ]);
-        assert.deepEqual(result.values, [signedToken(), undefined]);
-        assert.equal(
-          (await balance(result.receipt.blockHeight)).value,
-          before + 2_000n,
-        );
-        await assert.rejects(
-          execute([issue, spend(returnedToken(issue), 2_000n)]),
-          (error) => isThruputError(error, "transactionFailed"),
-        );
+        await redeem(issue, returnedToken(issue).as("PermitGrant"));
+      },
+    );
+
+    await t.test(
+      "forwards an operation through the standard SignedOp binding as bytes",
+      async () => {
+        const { op, signature } = await signPermit();
+        const issue = SignedOp.v0_2.executeSignedOp.call({
+          address: verifier.address,
+          gasLimit: callGas,
+          args: { op: { ...op, body: permits.encodeBody(op.body) }, signature },
+        });
+        await redeem(issue, returnedToken(issue));
       },
     );
 

@@ -85,10 +85,13 @@ export const spec: __gh_client_contract.ContractSpec = {
           ty: {
             v: __gh_contract_spec.ContractTypeKind.Named,
             named: {
-              crate_name: __gh_s("default_wallet"),
-              major: __gh_s("0.1"),
-              module_path: __gh_s("default_wallet::interface"),
-              declared: __gh_s("WalletError"),
+              name: {
+                crate_name: __gh_s("default_wallet"),
+                major: __gh_s("0.1"),
+                module_path: __gh_s("default_wallet::interface"),
+                declared: __gh_s("WalletError"),
+              },
+              args: [],
             },
           },
         },
@@ -128,10 +131,13 @@ export const spec: __gh_client_contract.ContractSpec = {
                 option_inner: {
                   v: __gh_contract_spec.ContractTypeKind.Named,
                   named: {
-                    crate_name: __gh_s("default_wallet"),
-                    major: __gh_s("0.1"),
-                    module_path: __gh_s("default_wallet::interface"),
-                    declared: __gh_s("WalletInitCall"),
+                    name: {
+                      crate_name: __gh_s("default_wallet"),
+                      major: __gh_s("0.1"),
+                      module_path: __gh_s("default_wallet::interface"),
+                      declared: __gh_s("WalletInitCall"),
+                    },
+                    args: [],
                   },
                 },
               },
@@ -167,10 +173,13 @@ export const spec: __gh_client_contract.ContractSpec = {
                   element: {
                     v: __gh_contract_spec.ContractTypeKind.Named,
                     named: {
-                      crate_name: __gh_s("default_wallet"),
-                      major: __gh_s("0.1"),
-                      module_path: __gh_s("default_wallet::interface"),
-                      declared: __gh_s("WalletCall"),
+                      name: {
+                        crate_name: __gh_s("default_wallet"),
+                        major: __gh_s("0.1"),
+                        module_path: __gh_s("default_wallet::interface"),
+                        declared: __gh_s("WalletCall"),
+                      },
+                      args: [],
                     },
                   },
                   max_len: 4294967295n,
@@ -206,6 +215,7 @@ export const spec: __gh_client_contract.ContractSpec = {
           module_path: __gh_s("default_wallet::interface"),
           declared: __gh_s("WalletCall"),
         },
+        type_params: [],
         fields: [
           {
             name: __gh_s("target"),
@@ -243,10 +253,13 @@ export const spec: __gh_client_contract.ContractSpec = {
                 element: {
                   v: __gh_contract_spec.ContractTypeKind.Named,
                   named: {
-                    crate_name: __gh_s("default_wallet"),
-                    major: __gh_s("0.1"),
-                    module_path: __gh_s("default_wallet::interface"),
-                    declared: __gh_s("WalletTokenRef"),
+                    name: {
+                      crate_name: __gh_s("default_wallet"),
+                      major: __gh_s("0.1"),
+                      module_path: __gh_s("default_wallet::interface"),
+                      declared: __gh_s("WalletTokenRef"),
+                    },
+                    args: [],
                   },
                 },
                 max_len: 64n,
@@ -287,6 +300,7 @@ export const spec: __gh_client_contract.ContractSpec = {
           module_path: __gh_s("default_wallet::interface"),
           declared: __gh_s("WalletInitCall"),
         },
+        type_params: [],
         fields: [
           {
             name: __gh_s("entrypoint"),
@@ -324,6 +338,7 @@ export const spec: __gh_client_contract.ContractSpec = {
           module_path: __gh_s("default_wallet::interface"),
           declared: __gh_s("WalletTokenRef"),
         },
+        type_params: [],
         cases: [
           {
             name: __gh_s("Minted"),

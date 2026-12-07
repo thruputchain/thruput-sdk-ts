@@ -97,10 +97,13 @@ export const spec: __gh_client_contract.ContractSpec = {
           ty: {
             v: __gh_contract_spec.ContractTypeKind.Named,
             named: {
-              crate_name: __gh_s("thruput-erc20-permit-if"),
-              major: __gh_s("0.1"),
-              module_path: __gh_s("thruput_erc20_permit_if::error"),
-              declared: __gh_s("ERC20PermitError"),
+              name: {
+                crate_name: __gh_s("thruput-erc20-permit-if"),
+                major: __gh_s("0.1"),
+                module_path: __gh_s("thruput_erc20_permit_if::error"),
+                declared: __gh_s("ERC20PermitError"),
+              },
+              args: [],
             },
           },
         },
@@ -109,10 +112,13 @@ export const spec: __gh_client_contract.ContractSpec = {
           ty: {
             v: __gh_contract_spec.ContractTypeKind.Named,
             named: {
-              crate_name: __gh_s("thruput-erc20-if"),
-              major: __gh_s("0.1"),
-              module_path: __gh_s("thruput_erc20_if::error"),
-              declared: __gh_s("ERC20Error"),
+              name: {
+                crate_name: __gh_s("thruput-erc20-if"),
+                major: __gh_s("0.1"),
+                module_path: __gh_s("thruput_erc20_if::error"),
+                declared: __gh_s("ERC20Error"),
+              },
+              args: [],
             },
           },
         },
@@ -125,15 +131,16 @@ export const spec: __gh_client_contract.ContractSpec = {
               name: __gh_s("grant"),
               ty: {
                 v: __gh_contract_spec.ContractTypeKind.SignedToken,
-                signed_token_preimage: {
-                  preimage_type: {
-                    v: __gh_contract_spec.ContractTypeKind.Named,
-                    named: {
+                signed_token_payload: {
+                  v: __gh_contract_spec.ContractTypeKind.Named,
+                  named: {
+                    name: {
                       crate_name: __gh_s("thruput-erc20-permit-if"),
                       major: __gh_s("0.1"),
                       module_path: __gh_s("thruput_erc20_permit_if"),
                       declared: __gh_s("DeleteAllowanceGrant"),
                     },
+                    args: [],
                   },
                 },
               },
@@ -149,15 +156,16 @@ export const spec: __gh_client_contract.ContractSpec = {
               name: __gh_s("grant"),
               ty: {
                 v: __gh_contract_spec.ContractTypeKind.SignedToken,
-                signed_token_preimage: {
-                  preimage_type: {
-                    v: __gh_contract_spec.ContractTypeKind.Named,
-                    named: {
+                signed_token_payload: {
+                  v: __gh_contract_spec.ContractTypeKind.Named,
+                  named: {
+                    name: {
                       crate_name: __gh_s("thruput-erc20-permit-if"),
                       major: __gh_s("0.1"),
                       module_path: __gh_s("thruput_erc20_permit_if"),
                       declared: __gh_s("PermitGrant"),
                     },
+                    args: [],
                   },
                 },
               },
@@ -173,15 +181,16 @@ export const spec: __gh_client_contract.ContractSpec = {
               name: __gh_s("grant"),
               ty: {
                 v: __gh_contract_spec.ContractTypeKind.SignedToken,
-                signed_token_preimage: {
-                  preimage_type: {
-                    v: __gh_contract_spec.ContractTypeKind.Named,
-                    named: {
+                signed_token_payload: {
+                  v: __gh_contract_spec.ContractTypeKind.Named,
+                  named: {
+                    name: {
                       crate_name: __gh_s("thruput-erc20-permit-if"),
                       major: __gh_s("0.1"),
                       module_path: __gh_s("thruput_erc20_permit_if"),
                       declared: __gh_s("PermitGrant"),
                     },
+                    args: [],
                   },
                 },
               },
@@ -230,6 +239,7 @@ export const spec: __gh_client_contract.ContractSpec = {
           module_path: __gh_s("thruput_erc20_permit_if"),
           declared: __gh_s("DeleteAllowanceGrant"),
         },
+        type_params: [],
         fields: [
           {
             name: __gh_s("spender"),
@@ -247,6 +257,7 @@ export const spec: __gh_client_contract.ContractSpec = {
           module_path: __gh_s("thruput_erc20_permit_if"),
           declared: __gh_s("PermitGrant"),
         },
+        type_params: [],
         fields: [
           {
             name: __gh_s("spender"),

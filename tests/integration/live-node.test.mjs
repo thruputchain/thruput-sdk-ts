@@ -742,7 +742,7 @@ test("built SDK against a real local node", { timeout }, async (t) => {
       );
       assert.deepEqual(discovered.artifactSpec, {
         kind: "spec",
-        schemaVersion: 1,
+        schemaVersion: 2,
         spec,
       });
       const ping = defineContractEvent({
@@ -947,6 +947,7 @@ test(
         assert.deepEqual(status.error, {
           source: "executor",
           code: ExecResult.ExecResultTxNonDeterministicError,
+          name: "nonDeterministicError",
         });
         // The best-effort indexer diagnostic can arrive after scheduler Retry.
         // Reconcile read-only while this isolated fixture retains the attempt.

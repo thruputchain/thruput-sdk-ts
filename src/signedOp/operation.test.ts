@@ -11,8 +11,10 @@ import {
   ContractTypeDefKind,
   ContractTypeKind,
   contractSpecString,
-  type ContractTypeDef,
+  type ContractSpec,
   type ContractSpecId,
+  type ContractType,
+  type ContractTypeDef,
 } from "@thruputchain/contract-spec";
 import { Ed25519Signer } from "../signers/ed25519.js";
 import type { Signer } from "../signers/types.js";
@@ -30,18 +32,79 @@ function specId(declared: string): ContractSpecId {
 
 const s = contractSpecString;
 
-const typeDefs: ContractTypeDef[] = [
-  {
-    v: ContractTypeDefKind.TypeDefStruct,
-    struct_def: {
-      name: specId("Transfer"),
-      fields: [
-        { name: s("to"), ty: { v: ContractTypeKind.Address } },
-        { name: s("amount"), ty: { v: ContractTypeKind.U64 } },
-      ],
-    },
+const transferDef: ContractTypeDef = {
+  v: ContractTypeDefKind.TypeDefStruct,
+  struct_def: {
+    name: specId("Transfer"),
+    type_params: [],
+    fields: [
+      { name: s("to"), ty: { v: ContractTypeKind.Address } },
+      { name: s("amount"), ty: { v: ContractTypeKind.U64 } },
+    ],
   },
-];
+};
+const transferType: ContractType = {
+  v: ContractTypeKind.Named,
+  named: { name: specId("Transfer"), args: [] },
+};
+
+/**
+ * A wallet's spec: `SignedOp.execute_signed_op(op: Operation<request>)`, with
+ * the generic `Operation<T> { block_expiry_height, nonce, body: Encoded<T> }`.
+ */
+function walletSpec(request: ContractType): ContractSpec {
+  const operationId = specId("Operation");
+  return {
+    interfaces: [
+      {
+        name: s("SignedOp"),
+        vers: s("0.2.0"),
+        throws: [],
+        methods: [
+          {
+            name: s("execute_signed_op"),
+            args: [
+              {
+                name: s("op"),
+                ty: {
+                  v: ContractTypeKind.Named,
+                  named: { name: operationId, args: [request] },
+                },
+              },
+            ],
+            return_type: { v: ContractTypeKind.Void },
+            effect: null,
+          },
+        ],
+      },
+    ],
+    type_defs: [
+      transferDef,
+      {
+        v: ContractTypeDefKind.TypeDefStruct,
+        struct_def: {
+          name: operationId,
+          type_params: [s("T")],
+          fields: [
+            { name: s("block_expiry_height"), ty: { v: ContractTypeKind.I64 } },
+            { name: s("nonce"), ty: { v: ContractTypeKind.U64 } },
+            {
+              name: s("body"),
+              ty: {
+                v: ContractTypeKind.Encoded,
+                encoded_inner: {
+                  v: ContractTypeKind.TypeParam,
+                  type_param: s("T"),
+                },
+              },
+            },
+          ],
+        },
+      },
+    ],
+    events: [],
+  };
+}
 
 interface Transfer {
   to: ReturnType<typeof contractAddress>;
@@ -58,62 +121,38 @@ const request = {
 
 describe("defineSignedOperation", () => {
   const transfer = defineSignedOperation<Transfer>({
-    typeDefs,
-    typeName: "Transfer",
+    spec: walletSpec(transferType),
   });
   const signer = new Ed25519Signer(new Uint8Array(32).fill(0x11));
 
-  it("rejects a payload type missing from the type definitions", () => {
-    expect(() =>
-      defineSignedOperation({ typeDefs, typeName: "Missing" }),
-    ).toThrow(/"Missing" is not defined/);
+  it("takes the payload type from execute_signed_op's op argument", () => {
+    expect(transfer.type).toEqual(transferType);
+    expect(transfer.typeDef).toEqual(transferDef);
   });
 
-  it("rejects a payload name declared in more than one module", () => {
-    const [transferDef] = typeDefs;
-    assert(transferDef?.v === ContractTypeDefKind.TypeDefStruct);
-    const elsewhere: ContractTypeDef = {
-      ...transferDef,
-      struct_def: {
-        ...transferDef.struct_def,
-        name: { ...specId("Transfer"), module_path: s("fixture::other") },
-      },
-    };
+  it("rejects the interface's own spec, and a spec with no SignedOp", () => {
     expect(() =>
       defineSignedOperation({
-        typeDefs: [...typeDefs, elsewhere],
-        typeName: "Transfer",
+        spec: walletSpec({ v: ContractTypeKind.Opaque }),
       }),
-    ).toThrow(/"Transfer" is ambiguous/);
-
-    const selected = defineSignedOperation<Transfer>({
-      typeDefs: [...typeDefs, elsewhere],
-      typeName: {
-        crate_name: "fixture",
-        major: "0.1",
-        module_path: "fixture::other",
-        declared: "Transfer",
-      },
-    });
-    expect(selected.typeName).toBe("Transfer");
-    expect(selected.typeDef).toEqual(elsewhere);
-    expect(
-      defineSignedOperation<Transfer>({
-        typeDefs: [...typeDefs, elsewhere],
-        typeName: specId("Transfer"),
-      }).typeDef,
-    ).toEqual(transferDef);
-  });
-
-  it("rejects a full spec id that matches no type definition", () => {
+    ).toThrow(/it is the interface's own spec/);
     expect(() =>
       defineSignedOperation({
-        typeDefs,
-        typeName: { ...specId("Transfer"), major: "0.2" },
+        spec: { ...walletSpec(transferType), interfaces: [] },
       }),
     ).toThrow(
-      "Contract type fixture::Transfer (fixture@0.2) is not defined in the given type definitions",
+      "The spec has no SignedOp.execute_signed_op taking op: Operation<T>",
     );
+  });
+
+  it("takes the network from a client", () => {
+    const { network, ...fields } = request;
+    expect(
+      transfer.preimage({
+        ...fields,
+        client: { network: { networkHash: network } },
+      }),
+    ).toEqual(transfer.preimage(request));
   });
 
   it("produces the wire operation and an Ed25519 signature over the preimage", async () => {
@@ -128,9 +167,9 @@ describe("defineSignedOperation", () => {
     ]);
     expect(signed.op.block_expiry_height).toBe(1_000n);
     expect(signed.op.nonce).toBe(7n);
-    expect(toHex(signed.op.body)).toBe(
-      toHex(transfer.encodeBody(request.body)),
-    );
+    // The body is the request value, which the binding encodes; the
+    // signature covers that encoding.
+    expect(signed.op.body).toEqual(request.body);
     expect(signed.signature).toHaveLength(64);
     expect(
       verify(
@@ -179,9 +218,10 @@ describe("defineSignedOperation", () => {
   it("signs and returns the request as it was before the signer was awaited", async () => {
     // A wallet prompt is asynchronous; a request mutated meanwhile must not
     // produce an operation that disagrees with the signed message.
-    const mutable = { ...request } as {
+    const mutable = { ...request, body: { ...request.body } } as {
       blockExpiryHeight: bigint;
       nonce: bigint;
+      body: { amount: bigint };
     };
     const expectedMessage = transfer.preimage(request);
     const meddling: Signer = {
@@ -189,6 +229,7 @@ describe("defineSignedOperation", () => {
       async sign(message) {
         mutable.nonce = 99n;
         mutable.blockExpiryHeight = 5n;
+        mutable.body.amount = 1n;
         return signer.sign(message);
       },
     };
@@ -197,6 +238,7 @@ describe("defineSignedOperation", () => {
 
     expect(signed.op.block_expiry_height).toBe(1_000n);
     expect(signed.op.nonce).toBe(7n);
+    expect(signed.op.body.amount).toBe(42n);
     expect(
       verify(signed.signature, expectedMessage, signer.publicKey.ed25519),
     ).toBe(true);
@@ -218,16 +260,13 @@ describe("defineSignedOperation", () => {
   });
 
   it("binds a frozen snapshot of the type definition", () => {
-    const mutable = structuredClone(typeDefs);
-    const operation = defineSignedOperation<Transfer>({
-      typeDefs: mutable,
-      typeName: "Transfer",
-    });
+    const mutable = walletSpec(transferType);
+    const operation = defineSignedOperation<Transfer>({ spec: mutable });
     const before = toHex(operation.preimage(request));
 
-    // Neither the caller's array nor the returned definition can change what
+    // Neither the caller's spec nor the returned definition can change what
     // gets signed after the fact.
-    const def = mutable[0]!;
+    const def = mutable.type_defs[0]!;
     if ("struct_def" in def) def.struct_def.fields[0]!.name = s("recipient");
     expect(toHex(operation.preimage(request))).toBe(before);
     expect(Object.isFrozen(operation.typeDef)).toBe(true);

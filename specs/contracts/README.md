@@ -13,13 +13,28 @@ declared name).
 
 | Input                     | Generated binding                 | SHA-256                                                            |
 | ------------------------- | --------------------------------- | ------------------------------------------------------------------ |
-| `erc20.spec.xdr`          | `src/contracts/erc20.ts`          | `d52ae5f45f4b139e7e713d10d06cb3b81f45cdc91b6e302b62c47cd11ac73f80` |
-| `recursive_type.spec.xdr` | `src/contracts/recursive_type.ts` | `64aa9042721f2c058c67deec49fb832ed8a7066ba7bc01033ffc295991b28aa1` |
-| `default_wallet.spec.xdr` | `src/contracts/default_wallet.ts` | `fafad1405c46406ea0be296582cf7be00d4c274541ddadfd91a8e292b737d0de` |
+| `erc20.spec.xdr`          | `src/contracts/erc20.ts`          | `2420c7d2526fd032d166829ad29762816f5fdc228456a76b6cbfe84ac8d075f1` |
+| `recursive_type.spec.xdr` | `src/contracts/recursive_type.ts` | `b2636fcf050b864faf54da233306f283515dbaa82a6979abe8f12f89746d8983` |
+| `default_wallet.spec.xdr` | `src/contracts/default_wallet.ts` | `caa95a172d18edc80bca5f3d86629cfcc143b7fd30732daa3f041d6f5adc8409` |
 | `dev_wallet.spec.xdr`     | `src/contracts/dev_wallet.ts`     | `a48e5253d576cf73d85686746edbd7c361acc06a7b06d01f5946dc94703228d2` |
-| `counter.spec.xdr`        | `examples/generated/counter.ts`   | `3e9d774763433068bddf1d24ae52505390f2660f0ba154314b41055d53362849` |
-| `signed_op.spec.xdr`      | `src/contracts/signed_op.ts`      | `0156ff120374fd0d3c6cd231acc74eba827a02bb444236063e8f40d40aca9f05` |
-| `erc20_permit.spec.xdr`   | `src/contracts/erc20_permit.ts`   | `11d767fa973f03a2bbd1219de93b01718642169d45c816108770f1813dccb1f3` |
+| `counter.spec.xdr`        | `examples/generated/counter.ts`   | `aca19f7fc19e0a7615aa47cafeadf8f92462ec77616f372313f87c6baaed17f3` |
+| `signed_op.spec.xdr`      | `src/contracts/signed_op.ts`      | `904c7165f6f3221e0271b3bb5287fd3f483fba5fff8d8224b6a3fb624409c37a` |
+| `erc20_permit.spec.xdr`   | `src/contracts/erc20_permit.ts`   | `40c042c19bdfe832f9913f047a58c5b3c1b2aff00e88fbe0ad7fec818adeb37b` |
+
+The specs are in the spec format that records generic types (contract spec
+schema 2). `signed_op.spec.xdr` was rebuilt for it, as below. The others carry
+no generic type, so they were converted from their earlier pins: each named
+type gained an empty argument list, each definition an empty parameter list,
+and each signed token its payload type directly (`Opaque` where it named
+none). A Counter rebuilt with the new SDK produces exactly the converted
+`counter.spec.xdr`. The provenance below is of the earlier pins.
+
+- `signed_op.spec.xdr` is the SignedOp 0.2 interface of `thruput-signed-op-if`
+  from thruputchain/thruput-sdk-rs#654, built from that crate's rv32 spec
+  carrier with the CLI from thruputchain/thruput-tools#797 and its TypeScript
+  codegen for generic types. Its `execute_signed_op` takes
+  `op: Operation<Opaque>`. Rebuild it with the released CLI and SDK before
+  this ships.
 
 Each spec was extracted with `thruput build` from CLI 0.39.0. The interfaces
 and `recursive_type` use the `nightly-2026-07-01` toolchain; the wallets use

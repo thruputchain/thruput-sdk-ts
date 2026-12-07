@@ -2,6 +2,17 @@ import { CxsWriter, type XdrCodec } from "@thruputchain/xdr";
 import type { ContractType } from "./spec.js";
 
 declare const signedTokenPreimageBrand: unique symbol;
+declare const anyOfMembers: unique symbol;
+
+/**
+ * The payload type of a token that holds one of several types: `M` maps each
+ * member's declared name to its type. It has no value of its own; narrow a
+ * returned token to one member with `returnedToken(call).as(name)`.
+ */
+export interface AnyOf<M extends Record<string, unknown>> {
+  /** Type only, never set. */
+  readonly [anyOfMembers]?: M;
+}
 
 /**
  * A signed auth token as it appears in contract arguments and return values.
@@ -35,18 +46,19 @@ export function isSignedToken(value: unknown): value is SignedToken {
 /**
  * Codec for a signed-token position. It writes and reads no bytes, since the
  * token's handle never travels in calldata or return data. Given a
- * {@link SignedTokenWriter}, it passes the value, and the codec and spec type
- * of the token's payload if the spec declares one, to the writer's collector,
- * in the order the arguments encode.
+ * {@link SignedTokenWriter}, it passes the value, the codec of the token's
+ * payload type, and a check of whether a producer's payload type is the same
+ * one, if the spec declares a payload type, to the writer's collector, in the
+ * order the arguments encode.
  */
 export function signedTokenCodec(
   payloadCodec?: () => XdrCodec<unknown>,
-  payloadType?: ContractType,
+  payloadIs?: (produced: ContractType) => boolean,
 ): XdrCodec<SignedToken> {
   return {
     encode(writer, value) {
       if (writer instanceof SignedTokenWriter) {
-        writer.collect(value, payloadCodec, payloadType);
+        writer.collect(value, payloadCodec, payloadIs);
       } else if (!isSignedToken(value)) {
         throw new TypeError("SignedToken expected a signed-token placeholder");
       }
@@ -63,7 +75,7 @@ export class SignedTokenWriter extends CxsWriter {
     readonly collect: (
       value: unknown,
       payloadCodec: (() => XdrCodec<unknown>) | undefined,
-      payloadType: ContractType | undefined,
+      payloadIs: ((produced: ContractType) => boolean) | undefined,
     ) => void,
   ) {
     super();

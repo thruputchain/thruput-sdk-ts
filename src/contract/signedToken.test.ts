@@ -26,7 +26,7 @@ const s = contractSpecString;
 
 const opaqueToken: ContractType = {
   v: ContractTypeKind.SignedToken,
-  signed_token_preimage: { preimage_type: null },
+  signed_token_payload: { v: ContractTypeKind.Opaque },
 };
 
 describe("SignedToken codec", () => {
@@ -60,15 +60,14 @@ describe("SignedToken codec", () => {
         v: ContractTypeDefKind.TypeDefStruct,
         struct_def: {
           name: specId("Call"),
+          type_params: [],
           fields: [
             { name: s("amount"), ty: { v: ContractTypeKind.U64 } },
             {
               name: s("auth"),
               ty: {
                 v: ContractTypeKind.SignedToken,
-                signed_token_preimage: {
-                  preimage_type: { v: ContractTypeKind.U64 },
-                },
+                signed_token_payload: { v: ContractTypeKind.U64 },
               },
             },
           ],
@@ -77,7 +76,7 @@ describe("SignedToken codec", () => {
     ]);
     const codec = createContractCodec<{ amount: bigint; auth: unknown }>(
       context,
-      { v: ContractTypeKind.Named, named: specId("Call") },
+      { v: ContractTypeKind.Named, named: { name: specId("Call"), args: [] } },
     );
     expect(toHex(codec.encode({ amount: 5n, auth: signedToken() }))).toBe("05");
     expect(codec.decode(new Uint8Array([5]))).toEqual({

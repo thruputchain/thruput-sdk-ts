@@ -178,7 +178,7 @@ import {
   defineContractMethod,
   fixedBytes,
 } from "@thruputchain/client/contract";
-import type { SignedToken } from "@thruputchain/client/contract";
+import type { ContractSpec, SignedToken } from "@thruputchain/client/contract";
 import {
   ERC20,
   ERC20Metadata,
@@ -197,7 +197,6 @@ import {
   signedOperationPreimage,
 } from "@thruputchain/client/signed-op";
 import type {
-  ContractTypeSelector,
   Operation,
   SignedOperation,
   SignedOperationType,
@@ -587,36 +586,21 @@ async function packageBoundaryTypecheck(
   });
 
   const executeSignedOp: ContractMethod<
-    SignedOp.v0_1.ExecuteSignedOpArgs,
+    SignedOp.v0_2.ExecuteSignedOpArgs,
     SignedToken,
     unknown
-  > = SignedOp.v0_1.executeSignedOp;
+  > = SignedOp.v0_2.executeSignedOp;
   const transferOperation: SignedOperationType<{ amount: bigint }> =
-    defineSignedOperation<{ amount: bigint }>({
-      typeDefs: [],
-      typeName: "Transfer",
-    });
-  const transferId: ContractTypeSelector = {
-    crate_name: "my_wallet",
-    major: "0.1",
-    module_path: "my_wallet",
-    declared: "Transfer",
-  };
-  defineSignedOperation<{ amount: bigint }>({
-    typeDefs: [],
-    typeName: transferId,
-  });
-  const signedOperation: Promise<SignedOperation> = transferOperation.sign(
-    {} as Signer,
-    {
-      network: {} as NetworkHash,
+    defineSignedOperation<{ amount: bigint }>({ spec: {} as ContractSpec });
+  const signedOperation: Promise<SignedOperation<{ amount: bigint }>> =
+    transferOperation.sign({} as Signer, {
+      client: { network: { networkHash: {} as NetworkHash } },
       verifyingContract: address,
       blockExpiryHeight: 0n,
       nonce: randomNonce(),
       body: { amount: 1n },
-    },
-  );
-  const operation: Operation = (await signedOperation).op;
+    });
+  const operation: Operation<{ amount: bigint }> = (await signedOperation).op;
   void executeSignedOp;
   void operation;
   void signedOperationPreimage;

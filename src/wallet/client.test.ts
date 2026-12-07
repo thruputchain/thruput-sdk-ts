@@ -770,7 +770,7 @@ describe("wallet call authorization", () => {
       },
     });
   const issue = () =>
-    SignedOp.v0_1.executeSignedOp.call({
+    SignedOp.v0_2.executeSignedOp.call({
       address: spender,
       gasLimit,
       args: {
