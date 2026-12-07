@@ -2,34 +2,31 @@
 +++ b/fixtures/permit_wallet/src/lib.rs
 @@ -18,7 +18,7 @@
  thruput_sdk::declare_mock_contract!();
-
+ 
  use thruput_erc20_permit_if::{
 -    DeleteAllowanceGrant, DeleteAllowanceRequest, PermitGrant, PermitRequest,
 +    DeleteAllowanceGrant, DeleteAllowanceRequest, ERC20PermitClient, PermitGrant, PermitRequest,
  };
- use thruput_signed_op::{Operation, SignedOp, SignedOpReplayCache};
  use thruput_sdk::mintable::{AuthTokenPreimage, MintableType};
-@@ -41,6 +41,13 @@
-     Permit(PermitRequest) = 0,
-     /// Mint a [`DeleteAllowanceGrant`] revoking the spender's allowance.
+ use thruput_sdk::signer::{AnyOf, Signed};
+@@ -43,6 +43,13 @@ pub enum WalletRequest {
      DeleteAllowance(DeleteAllowanceRequest) = 1,
-+}
-+
+ }
+ 
 +#[contract_type]
 +pub struct NestedPermit {
 +    pub grant: Signed<PermitGrant>,
 +    pub receiver: ContractAddress,
 +    pub amount: i128,
- }
-
++}
++
  /// Why the wallet refused, as distinct from why an operation failed
-@@ -72,6 +79,20 @@
-
+ /// verification — those are
+ /// [`SignedOpError`](thruput_signed_op::SignedOpError).
+@@ -72,6 +79,17 @@ pub struct PermitWallet {
+ 
  #[contract(client = PermitWalletClient, throws = WalletError)]
  impl PermitWallet {
-+    /// Anchor the signed body schema in the integration fixture.
-+    pub fn request_schema(_request: WalletRequest) {}
-+
 +    /// Consume a wallet grant, then spend its child at the token.
 +    pub fn spend_nested(&mut self, token: &ContractAddress, auth: Signed<NestedPermit>) {
 +        let (permit, minter) = auth.consume();
