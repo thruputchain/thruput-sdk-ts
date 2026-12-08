@@ -127,8 +127,7 @@ export type ContractReceiptOutcome<TResult, TException> =
 
 /** A typed failure that {@link ContractMethod.decodeError} reads from an error. */
 export type ContractFailure<TException> =
-  | ContractViewFailure<TException>
-  | ContractReceiptFailure<TException>;
+  ContractViewFailure<TException> | ContractReceiptFailure<TException>;
 
 function viewFailed(
   method: { name: string; entrypoint: ContractEntrypointID },

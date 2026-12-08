@@ -58,11 +58,7 @@ export type NativeRpcErrorContext = Omit<RpcErrorFields, "data"> & {
  * - `commitment`: commitment heights for one transaction do not agree.
  */
 export type RpcIncompatibleKind =
-  | "network"
-  | "method"
-  | "wireVersion"
-  | "limits"
-  | "commitment";
+  "network" | "method" | "wireVersion" | "limits" | "commitment";
 
 /** The app-layer context of a wallet provider error. */
 export interface WalletErrorContext {

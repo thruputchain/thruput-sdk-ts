@@ -106,13 +106,7 @@ export type WithGrants<T, Mode extends "call" | "mint"> =
       ? MintDescriptor<P> | ReturnedTokenFor<P>
       : MintDescriptor<P>
     : T extends
-          | Uint8Array
-          | string
-          | number
-          | bigint
-          | boolean
-          | null
-          | undefined
+          Uint8Array | string | number | bigint | boolean | null | undefined
       ? T
       : T extends readonly [] | readonly [unknown, ...unknown[]]
         ? { [K in keyof T]: WithGrants<T[K], Mode> }

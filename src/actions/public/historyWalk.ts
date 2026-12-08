@@ -27,8 +27,7 @@ export async function* walkHistory<P extends EventPage | TransactionRefPage>(
   fetch: (cursor: string | undefined) => Promise<P>,
   kind: "events" | "transactions",
   scope:
-    | { start: HistoryStart }
-    | { blockHeight: bigint; order: IterationOrder },
+    { start: HistoryStart } | { blockHeight: bigint; order: IterationOrder },
   options: TransportRequestOptions,
 ): AsyncGenerator<P, HistoryCompletion | void, unknown> {
   const order = "start" in scope ? scope.start.order : scope.order;
