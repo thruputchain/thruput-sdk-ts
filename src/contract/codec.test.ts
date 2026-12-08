@@ -126,6 +126,14 @@ describe("contract codecs", () => {
     );
   });
 
+  it("keeps a leading U+FEFF, which is part of the string", () => {
+    const codec = createContractCodec<string>(createContractCodecContext([]), {
+      v: ContractTypeKind.String,
+    });
+
+    expect(codec.decode(codec.encode("﻿Thruput"))).toBe("﻿Thruput");
+  });
+
   it("rejects unpaired UTF-16 surrogates before string encoding", () => {
     const codec = createContractCodec<string>(createContractCodecContext([]), {
       v: ContractTypeKind.String,

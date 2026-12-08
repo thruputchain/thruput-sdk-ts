@@ -1,5 +1,8 @@
 import {
   blockHeight,
+  contractAddress,
+  networkHash,
+  sha256Hash,
   type ContractAddress,
   type NetworkHash,
 } from "@thruputchain/protocol";
@@ -86,12 +89,20 @@ export async function describeSignedOperationRequest(
   request: SignedOperationRequestBytes,
   options?: TransportRequestOptions,
 ): Promise<SignedOperationDescription> {
+  // Taken before the first await and used for both the lookup and the
+  // preimage, so a caller that changes the request meanwhile cannot make the
+  // request be typed for one contract and signed for another.
+  const network = networkHash(sha256Hash(new Uint8Array(request.network)));
+  const verifyingContract = contractAddress(
+    new Uint8Array(request.verifyingContract),
+  );
+  const { blockExpiryHeight, nonce } = request;
   const body = new Uint8Array(request.body);
   // The verifying contract is called from inside a transaction, so it is read
   // as a nested contract: an account's network-default wallet does not apply.
   const contract = await getEffectiveContractSpec(
     client,
-    { address: request.verifyingContract, context: "nested" },
+    { address: verifyingContract, context: "nested" },
     options,
   );
   if (contract.artifactSpec?.kind !== "spec")
@@ -123,12 +134,12 @@ export async function describeSignedOperationRequest(
     typeDef: signing.typeDef,
     request: decoded,
     preimage: signedOperationPreimage({
-      network: request.network,
-      verifyingContract: request.verifyingContract,
+      network,
+      verifyingContract,
       typeDef: signing.typeDef,
       type: signing.type,
-      blockExpiryHeight: blockHeight(request.blockExpiryHeight),
-      nonce: request.nonce,
+      blockExpiryHeight: blockHeight(blockExpiryHeight),
+      nonce,
       body,
     }),
   });
