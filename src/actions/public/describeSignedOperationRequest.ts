@@ -20,7 +20,11 @@ import { getEffectiveContractSpec } from "./getEffectiveContractSpec.js";
 
 /** A signed operation as a wallet receives it: the body is bytes, untyped. */
 export interface SignedOperationRequestBytes {
-  /** Hash of the network the operation is valid on. */
+  /**
+   * Hash of the network the operation is valid on. It goes into the preimage,
+   * but the spec is read through the client, which is not checked against it:
+   * pass the network the client reads, and refuse a request for another.
+   */
   readonly network: NetworkHash;
   /** Address of the contract that will verify and act on the operation. */
   readonly verifyingContract: ContractAddress;
@@ -66,13 +70,19 @@ export interface SignedOperationDescription {
  *   addressFromBase58,
  *   describeSignedOperationRequest,
  *   fromHex0x,
- *   hashFromBase58,
+ *   toBase58,
  * } from "@thruputchain/client";
- * import { networkHash } from "@thruputchain/protocol";
+ * import {
+ *   WalletProviderError,
+ *   parseProviderRequest,
+ * } from "@thruputchain/client/provider";
  *
  * const { params } = parseProviderRequest(message); // method "signOperation"
+ * // `client` reads this wallet's network, so sign only for that network.
+ * if (params.networkHash !== toBase58(session.networkHash))
+ *   throw new WalletProviderError(-32602, "Wrong network");
  * const described = await describeSignedOperationRequest(client, {
- *   network: networkHash(hashFromBase58(params.networkHash)),
+ *   network: session.networkHash,
  *   verifyingContract: addressFromBase58(params.verifyingContract),
  *   blockExpiryHeight: BigInt(params.blockExpiryHeight),
  *   nonce: BigInt(params.nonce),

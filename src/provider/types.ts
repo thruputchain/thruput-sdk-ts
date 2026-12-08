@@ -52,7 +52,8 @@ export interface WalletCapabilities {
  * or broadcasting. Page-supplied parameters cannot establish the caller's origin.
  *
  * `signOperation` signs a `SignedOp` operation for a verifying contract. Its
- * `blockExpiryHeight` and `nonce` are canonical decimal u64 strings, and `body`
+ * `blockExpiryHeight` and `nonce` are canonical decimal strings, the expiry in
+ * the non-negative i64 range and the nonce in the u64 range, and `body`
  * is the request's CXS encoding as lowercase, even-length, 0x-prefixed hex, at
  * most {@link MAX_OPERATION_BODY_BYTES} bytes, with no length prefix. The request
  * carries no type: the provider must take the request type from the verifying

@@ -105,14 +105,18 @@ function fields(
   }
 }
 
-function decimalU64(value: unknown, what: string): string {
+function decimalU64(
+  value: unknown,
+  what: string,
+  max = 0xffff_ffff_ffff_ffffn,
+): string {
   if (
     typeof value !== "string" ||
     value.length > 20 ||
     !/^(0|[1-9][0-9]*)$/.test(value) ||
-    BigInt(value) > 0xffff_ffff_ffff_ffffn
+    BigInt(value) > max
   ) {
-    invalid(`Expected a canonical decimal u64 ${what}`);
+    invalid(`Expected a canonical decimal ${what} at most ${max}`);
   }
   return value;
 }
@@ -402,9 +406,11 @@ export function parseProviderRequest(value: unknown): ProviderRequest {
           account: parseWalletIdentifier(params.account),
           networkHash: parseWalletNetworkHash(params.networkHash),
           verifyingContract: parseWalletIdentifier(params.verifyingContract),
+          // `Operation.block_expiry_height` is an i64.
           blockExpiryHeight: decimalU64(
             params.blockExpiryHeight,
             "block expiry height",
+            0x7fff_ffff_ffff_ffffn,
           ),
           nonce: decimalU64(params.nonce, "operation nonce"),
           body: operationBodyHex(params.body),

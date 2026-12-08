@@ -247,8 +247,8 @@ describe("provider boundary validation", () => {
       account: account.address,
       networkHash,
       verifyingContract: toBase58(new Uint8Array(32).fill(3)),
-      blockExpiryHeight: "18446744073709551615",
-      nonce: "0",
+      blockExpiryHeight: "9223372036854775807",
+      nonce: "18446744073709551615",
       body: "0x2a",
     };
     const operation = (overrides: Record<string, unknown>) => ({
@@ -266,7 +266,7 @@ describe("provider boundary validation", () => {
     it.each([
       ["account", "0x00"],
       ["verifyingContract", toBase58(new Uint8Array(31))],
-      ["blockExpiryHeight", "18446744073709551616"],
+      ["blockExpiryHeight", "9223372036854775808"],
       ["blockExpiryHeight", 5],
       ["nonce", "01"],
       ["nonce", "-1"],
