@@ -145,14 +145,7 @@ export interface WalletProvider {
  * | -32002 | Another operation is pending. |
  */
 export type WalletProviderErrorCode =
-  | 4001
-  | 4100
-  | 4200
-  | 4900
-  | 4901
-  | -32602
-  | -32603
-  | -32002;
+  4001 | 4100 | 4200 | 4900 | 4901 | -32602 | -32603 | -32002;
 
 /**
  * A provider failure with a {@link WalletProviderErrorCode | stable numeric code}.

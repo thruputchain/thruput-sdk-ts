@@ -378,8 +378,7 @@ describe("native RPC client", () => {
       ["sendTransaction", { transactionHash: hashText, admission: "future" }],
     ] as const) {
       const decoded = decodeResult(method, raw) as
-        | Record<string, unknown>
-        | UnsupportedRpcValue;
+        Record<string, unknown> | UnsupportedRpcValue;
       const unknown =
         decoded instanceof UnsupportedRpcValue
           ? decoded

@@ -2,10 +2,7 @@
 // Do not edit.
 import type { UnsupportedRpcValue } from "./codec.js";
 export type RpcActiveBlockDriverMode =
-  | "instant"
-  | "interval"
-  | "manual"
-  | UnsupportedRpcValue;
+  "instant" | "interval" | "manual" | UnsupportedRpcValue;
 export type RpcAdmission = "accepted" | UnsupportedRpcValue;
 export type RpcAirdropAttempt =
   | {
@@ -25,11 +22,9 @@ export type RpcAirdropAttempt =
     }
   | UnsupportedRpcValue;
 export type RpcAirdropExecution =
-  | { result: "return"; returnData: Uint8Array }
-  | UnsupportedRpcValue;
+  { result: "return"; returnData: Uint8Array } | UnsupportedRpcValue;
 export type RpcAscendingAnchor =
-  | { kind: "atBeginning" }
-  | { blockHeight: bigint; kind: "atHeight" };
+  { kind: "atBeginning" } | { blockHeight: bigint; kind: "atHeight" };
 export type RpcAssumedAuth =
   | {
       accountNonce: bigint;
@@ -157,8 +152,7 @@ export type RpcContractRejectCode =
 export type RpcDecimalTimePoint = bigint;
 export type RpcDecimalU64 = bigint;
 export type RpcDescendingAnchor =
-  | { kind: "atEnd" }
-  | { blockHeight: bigint; kind: "atHeight" };
+  { kind: "atEnd" } | { blockHeight: bigint; kind: "atHeight" };
 export type RpcEffectiveContract =
   | { contract: RpcContractDeployment; source: "explicitDeployment" }
   | { contract: RpcContractDeployment; source: "networkDefault" }
@@ -447,8 +441,7 @@ export interface RpcRequests {
   );
   getBlockByHeight: { blockHeight: bigint };
   getTransactionsByBlock: { blockHeight: bigint; limit?: number } & (
-    | { start: RpcBlockStart; cursor?: never }
-    | { cursor: string; start?: never }
+    { start: RpcBlockStart; cursor?: never } | { cursor: string; start?: never }
   );
   faucet_requestAirdrop: {
     clientNonce: Uint8Array;

@@ -518,8 +518,7 @@ declare const issueGrant: ContractMethod<
   never
 >;
 type Request =
-  | { case: "Pay"; value: [bigint] }
-  | { case: "Note"; value: [string] };
+  { case: "Pay"; value: [bigint] } | { case: "Note"; value: [string] };
 
 // Methods that exist only for the type checks below.
 declare const issuePermit: ContractMethod<
