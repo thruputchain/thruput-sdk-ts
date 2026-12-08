@@ -102,7 +102,11 @@ export interface SignedOperationType<TBody> {
   readonly type: ContractType;
   /** The payload type's spec definition, as bound into every preimage. */
   readonly typeDef: ContractTypeDef;
-  /** CXS-encode a payload value the way the contract decodes it. */
+  /**
+   * CXS-encode a payload value the way the contract decodes it. The bytes are
+   * the contents, without a length prefix: the codec writes one when they
+   * travel as `Encoded<Opaque>` or `Bytes`, as serializing a `BytesM` does.
+   */
   encodeBody(body: TBody): Uint8Array;
   /** The bytes a signature over `request` covers. */
   preimage(request: SignedOperationRequest<TBody>): Uint8Array;
