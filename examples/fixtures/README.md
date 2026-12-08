@@ -1,9 +1,8 @@
 # Counter artifact
 
 `counter.rv32a` is an RV32 v7 artifact with an embedded contract spec, schema 2. It is the output of `thruput build -p counter` for `contracts/counter` at
-thruput-examples commit `0deb185`, with its SDK pin moved to 0.67.0 and the CLI
-built from thruput-tools `ee0e60ceab6a4514eccbafdb3d66494e68dc5652`
-(thruputchain/thruput-tools#800).
+thruput-examples commit `0deb185`, with its SDK pin moved to 0.67.0, and CLI
+0.49.1.
 
 - Artifact SHA-256: `e75b3eb6cf59bb4891686b637d55ff9a4010a2035ad0536ff18c42db04761db5`.
 - Artifact size: 6,429 bytes, including a 552-byte embedded spec.
