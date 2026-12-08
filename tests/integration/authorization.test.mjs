@@ -5,13 +5,17 @@ import { test } from "node:test";
 import {
   Ed25519Signer,
   HttpTransport,
+  addressFromBase58,
   createContractCodecContext,
+  createProviderWalletClient,
   createPubkeyAccount,
   createThruputClient,
   createWalletClient,
   defineContractMethod,
   defineSignedOperation,
   deriveEntrypointID,
+  describeSignedOperationRequest,
+  fromHex0x,
   isThruputError,
   localnet,
   mintToken,
@@ -20,7 +24,10 @@ import {
   readContractArtifactSpec,
   returnedToken,
   signedToken,
+  toBase58,
+  toHex0x,
 } from "@thruputchain/client";
+import { parseProviderRequest } from "@thruputchain/client/provider";
 import { ERC20, ERC20Permit, SignedOp } from "@thruputchain/client/contracts";
 import {
   NATIVE_TOKEN_ADDRESS,
@@ -254,6 +261,120 @@ test(
           (await balance(result.receipt.blockHeight)).value,
           before + 3_000n,
         );
+      },
+    );
+
+    await t.test(
+      "signs through a wallet provider that types the request from the chain",
+      async () => {
+        // A wallet's half: it receives the body as bytes, types it from the
+        // verifying contract's on-chain spec, and signs only what it typed.
+        const networkHash = toBase58(client.network.networkHash);
+        const account = {
+          address: toBase58(sender.address),
+          publicKey: toBase58(owner.publicKey.ed25519),
+          nonce: "0",
+        };
+        const provider = {
+          info: { id: "test", name: "Test Wallet", version: "2.0.0" },
+          supportedMethods: ["signOperation"],
+          on: () => () => {},
+          async request(message) {
+            const request = parseProviderRequest(message);
+            if (request.method === "getSession")
+              return { networkHash, accounts: [account] };
+            assert.equal(request.method, "signOperation");
+            const { params } = request;
+            const described = await describeSignedOperationRequest(client, {
+              network: client.network.networkHash,
+              verifyingContract: addressFromBase58(params.verifyingContract),
+              blockExpiryHeight: BigInt(params.blockExpiryHeight),
+              nonce: BigInt(params.nonce),
+              body: fromHex0x(params.body),
+            });
+            assert.equal(described.request.case, "Permit");
+            const signature = await owner.sign(described.preimage);
+            return { signature: toHex0x(signature.ed25519) };
+          },
+        };
+        const walletClient = createProviderWalletClient({
+          client,
+          provider,
+          account,
+          networkHash,
+        });
+        const { op, signature } = await walletClient.signOperation(permits, {
+          verifyingContract: verifier.address,
+          blockExpiryHeight: (await client.getChainTip()).blockHeight + 100n,
+          nonce: randomNonce(),
+          body: {
+            case: "Permit",
+            value: [
+              {
+                token: NATIVE_TOKEN_ADDRESS,
+                spender: sender.address,
+                amount: 2_000n,
+              },
+            ],
+          },
+        });
+        walletClient.dispose();
+        const issue = fixtureMethod(
+          verifier.spec,
+          "SignedOp",
+          "execute_signed_op",
+        ).call({
+          address: verifier.address,
+          gasLimit: callGas,
+          args: { op, signature },
+        });
+        await redeem(issue, returnedToken(issue).as("PermitGrant"));
+      },
+    );
+
+    await t.test(
+      "refuses to type a request the verifying contract does not describe",
+      async () => {
+        // A contract with a spec but no SignedOp, deployed by a fresh account
+        // so this suite's sender keeps its funds.
+        const deployer = createWalletClient({
+          client,
+          account: createPubkeyAccount({
+            signer: new Ed25519Signer(randomBytes(32)),
+          }),
+        });
+        await deployer.requestAirdrop({ timeoutMs: airdropTimeoutMs });
+        const clock = await deployFixture(deployer, "block-clock");
+        const describe = (verifyingContract, body) =>
+          describeSignedOperationRequest(client, {
+            network: client.network.networkHash,
+            verifyingContract,
+            blockExpiryHeight: 1n,
+            nonce: 1n,
+            body,
+          });
+        const valid = permits.encodeBody({
+          case: "Permit",
+          value: [
+            {
+              token: NATIVE_TOKEN_ADDRESS,
+              spender: sender.address,
+              amount: 1n,
+            },
+          ],
+        });
+        for (const [address, body, reason] of [
+          [NATIVE_TOKEN_ADDRESS, valid, "noSpec"],
+          [clock.address, valid, "noRequestType"],
+          [verifier.address, Uint8Array.of(0xff), "bodyInvalid"],
+        ]) {
+          await assert.rejects(
+            describe(address, body),
+            (error) =>
+              isThruputError(error, "signedOperationUntyped") &&
+              error.context.reason === reason,
+          );
+        }
       },
     );
   },

@@ -51,6 +51,20 @@ export interface WalletCapabilities {
  * approvals on session changes or disconnect and recheck authorization before signing
  * or broadcasting. Page-supplied parameters cannot establish the caller's origin.
  *
+ * `signOperation` signs a `SignedOp` operation for a verifying contract. Its
+ * `blockExpiryHeight` and `nonce` are canonical decimal strings, the expiry in
+ * the non-negative i64 range and the nonce in the u64 range, and `body`
+ * is the request's CXS encoding as lowercase, even-length, 0x-prefixed hex, at
+ * most {@link MAX_OPERATION_BODY_BYTES} bytes, with no length prefix. The request
+ * carries no type: the provider must take the request type from the verifying
+ * contract's on-chain spec, `T` in its `SignedOp.execute_signed_op(op: Operation<T>)`,
+ * decode the body as exactly one canonical `T`, and show the decoded request with
+ * the verifying contract and expiry before approval. It must refuse, with -32602,
+ * a request it cannot type that way; it must never fall back to showing raw
+ * bytes. It may refuse an expiry it considers too far ahead. On approval it signs
+ * the operation's preimage with the account's Ed25519 key. It keeps no approval:
+ * nothing is broadcast, and the dapp submits the operation in a transaction.
+ *
  * @see https://www.thruput.network/docs/typescript/reference/wallet-provider/
  */
 export type ProviderRequest =
@@ -72,6 +86,17 @@ export type ProviderRequest =
         networkHash: string;
         signedTransaction: string;
       };
+    }
+  | {
+      method: "signOperation";
+      params: {
+        account: string;
+        networkHash: string;
+        verifyingContract: string;
+        blockExpiryHeight: string;
+        nonce: string;
+        body: string;
+      };
     };
 
 /** Approved signed XDR and the canonical RPC transaction/receipt hash. */
@@ -80,6 +105,12 @@ export interface SignTransactionResult {
   signedTransaction: string;
   /** Base58 SHA-256 of unsigned transaction XDR; excludes signatures and network. */
   hash: string;
+}
+
+/** An Ed25519 signature over the requested operation's preimage. */
+export interface SignOperationResult {
+  /** Lowercase, 0x-prefixed hex of the 64-byte signature. */
+  signature: string;
 }
 
 /** Broadcast acknowledgement, not an execution receipt. */
@@ -101,7 +132,8 @@ export interface WalletProvider {
    * Optional extensions. Absence means legacy single-call behavior.
    * `"getCapabilities"` enables atomic batches. `"tokenAuthorization"` means the
    * provider shows every grant and forwarded token in a DefaultWallet transaction
-   * before signing. Clients ignore names they do not know.
+   * before signing. `"signOperation"` means the provider signs `SignedOp`
+   * operations. Clients ignore names they do not know.
    */
   supportedMethods?: readonly string[];
   /**
@@ -115,6 +147,7 @@ export interface WalletProvider {
    * | `getCapabilities` | {@link WalletCapabilities} | Non-interactive; requires an authorized account on the requested network. Older providers return 4200. |
    * | `signTransaction` | {@link SignTransactionResult} | Approve and sign the exact unsigned transaction; never broadcast. |
    * | `submitTransaction` | {@link SubmitTransactionResult} | Broadcast only exact previously approved signed bytes; acknowledgement is not an execution receipt. |
+   * | `signOperation` | {@link SignOperationResult} | Optional. Type the request from the verifying contract's on-chain spec, show it, and sign; refuse a request it cannot type. Never broadcast or keep an approval. |
    *
    * Changes caused by connect/disconnect must reach page-facing listeners before the
    * request resolves, including across bridges with separate response/event paths.

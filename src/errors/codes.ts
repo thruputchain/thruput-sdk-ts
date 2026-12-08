@@ -214,6 +214,16 @@ export interface ThruputErrorContext {
   contractDecodeFailed: Record<string, never>;
   /** Retrieved bytes or response metadata failed identity or canonical checks. */
   contractVerificationFailed: Record<string, never>;
+  /**
+   * A signed operation's request cannot be typed from the verifying
+   * contract's on-chain spec, so a wallet must refuse to sign it. `reason`
+   * says why: the contract has no readable spec (`noSpec`), its spec has no
+   * `SignedOp.execute_signed_op` taking `op: Operation<T>` for a named `T`
+   * (`noRequestType`), or the body is not one canonical `T` (`bodyInvalid`).
+   */
+  signedOperationUntyped: {
+    readonly reason: "noSpec" | "noRequestType" | "bodyInvalid";
+  };
 
   // Wallet providers. Each code maps one wire code from the wallet provider contract.
 

@@ -949,6 +949,34 @@ The standard `SignedOp` binding knows no request type: it takes
 `Operation<Uint8Array>`, the body as encoded bytes, so a relayer can forward any
 wallet's operation.
 
+### Sign through a wallet provider
+
+With an external wallet, ask it to sign instead. The wallet receives the body
+as bytes, types it from the verifying contract's on-chain spec, shows the
+decoded request, and signs. `signOperation` checks the signature against the
+type you pass, so a binding that disagrees with the chain fails verification.
+
+```ts
+const walletClient = createProviderWalletClient({
+  client,
+  provider,
+  account,
+  networkHash,
+});
+const { op, signature } = await walletClient.signOperation(signedOperation, {
+  verifyingContract: walletAddress,
+  blockExpiryHeight: currentHeight + 100n,
+  nonce: randomNonce(),
+  body: { case: "Permit", value: [{ token, spender, amount }] },
+});
+```
+
+It needs a provider that lists `"signOperation"` in `supportedMethods`. A
+wallet implementing the method types the request with
+`describeSignedOperationRequest`, which reads the spec, decodes the body, and
+returns the decoded request and the bytes to sign. It throws
+`signedOperationUntyped` for a request it cannot type; refuse that request.
+
 `signedOperationPreimage` exposes the exact bytes a signature covers, for
 signers this package does not drive.
 

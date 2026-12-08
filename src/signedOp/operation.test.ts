@@ -8,108 +8,18 @@ import {
 } from "@thruputchain/protocol";
 import { toHex } from "@thruputchain/protocol/utils";
 import {
-  ContractTypeDefKind,
   ContractTypeKind,
   contractSpecString,
-  type ContractSpec,
-  type ContractSpecId,
-  type ContractType,
-  type ContractTypeDef,
 } from "@thruputchain/contract-spec";
 import { Ed25519Signer } from "../signers/ed25519.js";
 import type { Signer } from "../signers/types.js";
+import {
+  transferDef,
+  transferType,
+  walletSpec,
+  type Transfer,
+} from "../testing/signedOperation.js";
 import { defineSignedOperation, randomNonce } from "./operation.js";
-
-/** A spec id for a type declared at the root of a `fixture` crate. */
-function specId(declared: string): ContractSpecId {
-  return {
-    crate_name: contractSpecString("fixture"),
-    major: contractSpecString("0.1"),
-    module_path: contractSpecString("fixture"),
-    declared: contractSpecString(declared),
-  };
-}
-
-const s = contractSpecString;
-
-const transferDef: ContractTypeDef = {
-  v: ContractTypeDefKind.TypeDefStruct,
-  struct_def: {
-    name: specId("Transfer"),
-    type_params: [],
-    fields: [
-      { name: s("to"), ty: { v: ContractTypeKind.Address } },
-      { name: s("amount"), ty: { v: ContractTypeKind.U64 } },
-    ],
-  },
-};
-const transferType: ContractType = {
-  v: ContractTypeKind.Named,
-  named: { name: specId("Transfer"), args: [] },
-};
-
-/**
- * A wallet's spec: `SignedOp.execute_signed_op(op: Operation<request>)`, with
- * the generic `Operation<T> { block_expiry_height, nonce, body: Encoded<T> }`.
- */
-function walletSpec(request: ContractType): ContractSpec {
-  const operationId = specId("Operation");
-  return {
-    interfaces: [
-      {
-        name: s("SignedOp"),
-        vers: s("0.2.0"),
-        throws: [],
-        methods: [
-          {
-            name: s("execute_signed_op"),
-            args: [
-              {
-                name: s("op"),
-                ty: {
-                  v: ContractTypeKind.Named,
-                  named: { name: operationId, args: [request] },
-                },
-              },
-            ],
-            return_type: { v: ContractTypeKind.Void },
-            effect: null,
-          },
-        ],
-      },
-    ],
-    type_defs: [
-      transferDef,
-      {
-        v: ContractTypeDefKind.TypeDefStruct,
-        struct_def: {
-          name: operationId,
-          type_params: [s("T")],
-          fields: [
-            { name: s("block_expiry_height"), ty: { v: ContractTypeKind.I64 } },
-            { name: s("nonce"), ty: { v: ContractTypeKind.U64 } },
-            {
-              name: s("body"),
-              ty: {
-                v: ContractTypeKind.Encoded,
-                encoded_inner: {
-                  v: ContractTypeKind.TypeParam,
-                  type_param: s("T"),
-                },
-              },
-            },
-          ],
-        },
-      },
-    ],
-    events: [],
-  };
-}
-
-interface Transfer {
-  to: ReturnType<typeof contractAddress>;
-  amount: bigint;
-}
 
 const request = {
   network: networkHash(sha256Hash(new Uint8Array(32).fill(0x5a))),
@@ -142,6 +52,14 @@ describe("defineSignedOperation", () => {
       }),
     ).toThrow(
       "The spec has no SignedOp.execute_signed_op taking op: Operation<T>",
+    );
+  });
+
+  it("decodes a body that holds exactly one value", () => {
+    const bytes = transfer.encodeBody(request.body);
+    expect(transfer.decodeBody(bytes)).toEqual(request.body);
+    expect(() => transfer.decodeBody(Uint8Array.of(...bytes, 0))).toThrow(
+      /trailing/,
     );
   });
 
@@ -267,7 +185,8 @@ describe("defineSignedOperation", () => {
     // Neither the caller's spec nor the returned definition can change what
     // gets signed after the fact.
     const def = mutable.type_defs[0]!;
-    if ("struct_def" in def) def.struct_def.fields[0]!.name = s("recipient");
+    if ("struct_def" in def)
+      def.struct_def.fields[0]!.name = contractSpecString("recipient");
     expect(toHex(operation.preimage(request))).toBe(before);
     expect(Object.isFrozen(operation.typeDef)).toBe(true);
     expect(() => {

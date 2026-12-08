@@ -72,7 +72,9 @@ const StringCodec: XdrCodec<string> = {
     w.writeString(val, 0xffffffff);
   },
   decode(r) {
-    return new TextDecoder("utf-8", { fatal: true }).decode(
+    // By default a TextDecoder drops a leading U+FEFF, which is part of the
+    // value: keep it, so decoding a string returns what was encoded.
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
       r.readVarOpaque(0xffffffff),
     );
   },

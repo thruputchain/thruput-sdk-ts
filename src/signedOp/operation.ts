@@ -18,6 +18,7 @@ import {
   createContractCodec,
   createContractCodecContext,
 } from "../contract/codec.js";
+import { bytesEqual } from "../contract/event.js";
 import { formatSpecId, specIdKey } from "../contract/spec.js";
 import type { Signer } from "../signers/types.js";
 import { signedOperationPreimage } from "./preimage.js";
@@ -108,6 +109,13 @@ export interface SignedOperationType<TBody> {
    * travel as `Encoded<Opaque>` or `Bytes`, as serializing a `BytesM` does.
    */
   encodeBody(body: TBody): Uint8Array;
+  /**
+   * Decode a payload's CXS bytes, as a wallet does before it shows what it
+   * signs. Throws unless the bytes hold exactly one value and are its only
+   * encoding: a signature covers the bytes, so another encoding of the same
+   * value would be a different signature.
+   */
+  decodeBody(bytes: Uint8Array): TBody;
   /** The bytes a signature over `request` covers. */
   preimage(request: SignedOperationRequest<TBody>): Uint8Array;
   /**
@@ -224,6 +232,15 @@ export function defineSignedOperation<TBody>(
     type,
     typeDef,
     encodeBody: (body) => bodyCodec.encode(body),
+    decodeBody(bytes) {
+      const body = bodyCodec.decode(bytes);
+      if (!bytesEqual(bodyCodec.encode(body), bytes)) {
+        throw new Error(
+          `The ${formatSpecId(type.named.name)} payload is not in its canonical encoding`,
+        );
+      }
+      return body;
+    },
     preimage: (request) =>
       preimageOf(
         request,

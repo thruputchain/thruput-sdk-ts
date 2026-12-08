@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
+import { toHex } from "@thruputchain/protocol";
 import { toBase58 } from "../encoding.js";
 import { Ed25519Signer } from "../signers/ed25519.js";
+import { ed25519Of } from "../testing/signatures.js";
 import { createPubkeyAccount } from "../wallet/account.js";
 import {
+  MAX_OPERATION_BODY_BYTES,
   MAX_TRANSACTION_BYTES,
   WalletProviderError,
   parseProviderRequest,
+  verifySignOperationResult,
   parseSignedTransactionHex,
   parseTransactionHex,
   parseWalletAccount,
@@ -236,6 +240,67 @@ describe("provider boundary validation", () => {
     for (const method of ["connect", "getSession", "disconnect"] as const) {
       expect(parseProviderRequest({ method })).toEqual({ method });
     }
+  });
+
+  describe("signOperation", () => {
+    const params = {
+      account: account.address,
+      networkHash,
+      verifyingContract: toBase58(new Uint8Array(32).fill(3)),
+      blockExpiryHeight: "9223372036854775807",
+      nonce: "18446744073709551615",
+      body: "0x2a",
+    };
+    const operation = (overrides: Record<string, unknown>) => ({
+      method: "signOperation",
+      params: { ...params, ...overrides },
+    });
+
+    it("accepts a canonical request, including an empty body", () => {
+      expect(parseProviderRequest(operation({}))).toEqual(operation({}));
+      expect(parseProviderRequest(operation({ body: "0x" }))).toEqual(
+        operation({ body: "0x" }),
+      );
+    });
+
+    it.each([
+      ["account", "0x00"],
+      ["verifyingContract", toBase58(new Uint8Array(31))],
+      ["blockExpiryHeight", "9223372036854775808"],
+      ["blockExpiryHeight", 5],
+      ["nonce", "01"],
+      ["nonce", "-1"],
+      ["body", "2a"],
+      ["body", "0x2A"],
+      ["body", "0x2"],
+      ["body", "0x" + "00".repeat(MAX_OPERATION_BODY_BYTES + 1)],
+      ["extra", "field"],
+    ])("rejects %s %s", (field, value) => {
+      expect(() => parseProviderRequest(operation({ [field]: value }))).toThrow(
+        expect.objectContaining({ code: -32602 }),
+      );
+    });
+
+    it("verifies a signature by the account's key over the preimage", async () => {
+      const preimage = new Uint8Array([1, 2, 3]);
+      const sign = async (message: Uint8Array, by = signer) =>
+        `0x${toHex(ed25519Of(await by.sign(message)))}`;
+      const valid = { signature: await sign(preimage) };
+      expect(await verifySignOperationResult(valid, preimage, account)).toEqual(
+        valid,
+      );
+      const other = new Ed25519Signer(new Uint8Array(32).fill(2));
+      for (const result of [
+        { signature: await sign(new Uint8Array([1, 2, 4])) },
+        { signature: await sign(preimage, other) },
+        { signature: valid.signature.toUpperCase().replace("0X", "0x") },
+        { ...valid, extra: true },
+      ]) {
+        await expect(
+          verifySignOperationResult(result, preimage, account),
+        ).rejects.toMatchObject({ code: -32603 });
+      }
+    });
   });
 
   it.each([parseTransactionHex, parseSignedTransactionHex])(

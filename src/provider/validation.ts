@@ -32,6 +32,7 @@ import {
   type WalletProvider,
   type WalletProviderInfo,
   type ProviderRequest,
+  type SignOperationResult,
   type SignTransactionResult,
   type SubmitTransactionResult,
 } from "./types.js";
@@ -48,6 +49,12 @@ export const MAX_TRANSACTION_BYTES = 1_048_576;
 export const MAX_UNSIGNED_TRANSACTION_BYTES =
   MAX_TRANSACTION_BYTES -
   pubkeySignatureEnvelopeBytes(CryptographicScheme.Ed25519);
+/**
+ * Maximum `signOperation` body size: the unsigned transaction limit. An
+ * operation executes inside a transaction, so a larger body could never run.
+ * Providers must enforce this before requesting user approval.
+ */
+export const MAX_OPERATION_BODY_BYTES = MAX_UNSIGNED_TRANSACTION_BYTES;
 /** Maximum accounts in one session. */
 export const MAX_WALLET_ACCOUNTS = 32;
 /** Current native DefaultWallet execute call limit. */
@@ -98,6 +105,22 @@ function fields(
   }
 }
 
+function decimalU64(
+  value: unknown,
+  what: string,
+  max = 0xffff_ffff_ffff_ffffn,
+): string {
+  if (
+    typeof value !== "string" ||
+    value.length > 20 ||
+    !/^(0|[1-9][0-9]*)$/.test(value) ||
+    BigInt(value) > max
+  ) {
+    invalid(`Expected a canonical decimal ${what} at most ${max}`);
+  }
+  return value;
+}
+
 /** Validate an unprefixed, case-sensitive base58 address, public key, or hash. */
 export function parseWalletIdentifier(value: unknown): string {
   if (typeof value !== "string")
@@ -126,16 +149,7 @@ export function parseWalletAccount(value: unknown): WalletAccount {
   fields(data, ["address", "publicKey", "nonce"]);
   const address = parseWalletIdentifier(data.address);
   const publicKey = parseWalletIdentifier(data.publicKey);
-  const nonce = data.nonce;
-  if (
-    typeof nonce !== "string" ||
-    nonce.length > 20 ||
-    nonce.trim() !== nonce ||
-    !/^(0|[1-9][0-9]*)$/.test(nonce) ||
-    BigInt(nonce) > 0xffff_ffff_ffff_ffffn
-  ) {
-    invalid("Expected a canonical decimal u64 account nonce");
-  }
+  const nonce = decimalU64(data.nonce, "account nonce");
   const key = ed25519PublicKey(fixedFromBase58(publicKey, 32));
   try {
     const point = Point.fromBytes(key, false);
@@ -266,6 +280,21 @@ function transactionBytes(value: unknown, maxBytes: number): Uint8Array {
   return fromHex(value.slice(2));
 }
 
+/** Lowercase, even-length, 0x-prefixed hex; `0x` alone is an empty body. */
+function operationBodyHex(value: unknown): string {
+  if (
+    typeof value !== "string" ||
+    value.length > 2 + MAX_OPERATION_BODY_BYTES * 2 ||
+    value.length % 2 !== 0 ||
+    !/^0x[0-9a-f]*$/.test(value)
+  ) {
+    invalid(
+      `Expected canonical operation body hex of at most ${MAX_OPERATION_BODY_BYTES} bytes`,
+    );
+  }
+  return value;
+}
+
 /**
  * Decode bounded canonical unsigned XDR, rejecting trailing or altered encodings.
  * Accepts lowercase, even-length, 0x-prefixed hex within
@@ -303,7 +332,8 @@ export function parseSignedTransactionHex(value: unknown): SignedTransaction {
  * canonical XDR. Unknown methods fail with 4200; malformed known requests fail
  * with -32602. This validates input, not origin permission or prior approval.
  * Bridges must bound raw messages before JSON parsing: at most 2,096,922 unsigned
- * or 2,097,154 signed transaction-hex characters, including 0x.
+ * transaction-hex or operation-body-hex characters, or 2,097,154 signed
+ * transaction-hex characters, including 0x.
  */
 export function parseProviderRequest(value: unknown): ProviderRequest {
   const data = record(value);
@@ -359,6 +389,34 @@ export function parseProviderRequest(value: unknown): ProviderRequest {
         },
       };
     }
+    case "signOperation": {
+      fields(data, ["method", "params"]);
+      const params = record(data.params);
+      fields(params, [
+        "account",
+        "networkHash",
+        "verifyingContract",
+        "blockExpiryHeight",
+        "nonce",
+        "body",
+      ]);
+      return {
+        method,
+        params: {
+          account: parseWalletIdentifier(params.account),
+          networkHash: parseWalletNetworkHash(params.networkHash),
+          verifyingContract: parseWalletIdentifier(params.verifyingContract),
+          // `Operation.block_expiry_height` is an i64.
+          blockExpiryHeight: decimalU64(
+            params.blockExpiryHeight,
+            "block expiry height",
+            0x7fff_ffff_ffff_ffffn,
+          ),
+          nonce: decimalU64(params.nonce, "operation nonce"),
+          body: operationBodyHex(params.body),
+        },
+      };
+    }
     default:
       throw new WalletProviderError(4200, "Unsupported wallet provider method");
   }
@@ -380,6 +438,73 @@ export function parseSignTransactionResult(
     signedTransaction: signedTransaction as string,
     hash: parseWalletIdentifier(hash),
   };
+}
+
+/**
+ * Validate an operation-signing response's wire structure and return a new
+ * result object: one lowercase, 0x-prefixed, 64-byte signature. Does not check
+ * the signature; use {@link verifySignOperationResult} for that.
+ */
+export function parseSignOperationResult(value: unknown): SignOperationResult {
+  const data = record(value);
+  fields(data, ["signature"]);
+  const { signature } = data;
+  if (typeof signature !== "string" || !/^0x[0-9a-f]{128}$/.test(signature)) {
+    invalid("Expected a 64-byte signature as lowercase 0x hex");
+  }
+  return { signature };
+}
+
+/**
+ * Verify an operation-signing response: a strict Ed25519 signature by the
+ * account's key over `preimage`, with ZIP-215 disabled and point R
+ * non-small-order and prime-order. Build `preimage` from the request type the
+ * caller expects, for example with `SignedOperationType.preimage`; the
+ * signature then also confirms that the wallet typed the request the same way.
+ *
+ * @returns A frozen verified result. Invalid signing results throw code -32603.
+ */
+export async function verifySignOperationResult(
+  value: unknown,
+  preimage: Uint8Array,
+  account: WalletAccount,
+): Promise<SignOperationResult> {
+  const expected = parseWalletAccount(account);
+  try {
+    const result = parseSignOperationResult(value);
+    if (
+      !(await verifyStrictEd25519(
+        fromHex(result.signature.slice(2)),
+        preimage,
+        expected.publicKey,
+      ))
+    ) {
+      throw new Error("Invalid provider operation signature");
+    }
+    return Object.freeze(result);
+  } catch {
+    throw new WalletProviderError(
+      -32603,
+      "Invalid provider operation signature",
+    );
+  }
+}
+
+/** Strict Ed25519: ZIP-215 off, and R neither small-order nor with torsion. */
+async function verifyStrictEd25519(
+  signature: Uint8Array,
+  message: Uint8Array,
+  publicKey: string,
+): Promise<boolean> {
+  // Noble's strict mode still uses a cofactored equation; reject torsion in R.
+  const r = Point.fromBytes(signature.subarray(0, 32), false);
+  return (
+    !r.isSmallOrder() &&
+    r.isTorsionFree() &&
+    (await verifyAsync(signature, message, fixedFromBase58(publicKey, 32), {
+      zip215: false,
+    }))
+  );
 }
 
 /**
@@ -476,19 +601,11 @@ export async function verifySignTransactionResult(
     ) {
       throw new Error("Expected the account's Ed25519 key as pubkey_claim_key");
     }
-    // Noble's strict mode still uses a cofactored equation; reject torsion in R.
-    const r = Point.fromBytes(
-      signature.signature.ed25519.subarray(0, 32),
-      false,
-    );
     if (
-      r.isSmallOrder() ||
-      !r.isTorsionFree() ||
-      !(await verifyAsync(
+      !(await verifyStrictEd25519(
         signature.signature.ed25519,
         transactionSignaturePreimage(network, tx),
-        fixedFromBase58(expected.publicKey, 32),
-        { zip215: false },
+        expected.publicKey,
       ))
     ) {
       throw new Error("Invalid provider transaction signature");

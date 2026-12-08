@@ -6,7 +6,10 @@ import {
   contractAddress,
   deserialize,
   ed25519PublicKey,
+  ed25519Signature,
+  networkHash as toNetworkHash,
   serialize,
+  sha256Hash,
   type Invocation,
   type Transaction,
   type GasAmount,
@@ -46,6 +49,7 @@ import { withTransactionFacts } from "../errors/transaction.js";
 import {
   type WalletProviderError,
   assertWalletTransaction,
+  parseProviderRequest,
   parseSignTransactionResult,
   parseSubmitTransactionResult,
   parseTransactionHex,
@@ -57,6 +61,7 @@ import {
   parseWalletSession,
   parseWalletCapabilities,
   type WalletCapabilities,
+  verifySignOperationResult,
   verifySignTransactionResult,
   type ProviderRequest,
   type SignTransactionResult,
@@ -72,6 +77,11 @@ import {
 } from "./invocationAdapter.js";
 import { compileCallAuthorization } from "./authorization.js";
 import { hasDefaultWalletAuthorization } from "../actions/public/decodeWalletRequests.js";
+import type {
+  SignedOperation,
+  SignedOperationFields,
+  SignedOperationType,
+} from "../signedOp/operation.js";
 
 /** Root options and ordered calls for atomic provider-wallet execution. */
 export type PrepareBatchExecutionRequest = WalletBatchExecutionRequest &
@@ -203,6 +213,25 @@ export interface ProviderWalletClient {
     signed: SignTransactionResult,
   ): Promise<SubmitTransactionResult>;
   /**
+   * Ask the wallet to sign a `SignedOp` operation with this account's key,
+   * for this adapter's network. Requires a provider that announces
+   * `"signOperation"`; otherwise it fails before any provider request.
+   *
+   * The wallet receives the body as bytes and types it from the verifying
+   * contract's on-chain spec, so `type` must be bound to the same request type:
+   * a binding's `signedOperation`, or `defineSignedOperation({ spec })`. The
+   * signature is verified over the preimage `type` builds, so a wallet that
+   * typed the request differently fails verification and invalidates the
+   * adapter. Snapshots `request` before asynchronous work. Signing never
+   * broadcasts and does not touch a pending transaction approval.
+   *
+   * @returns The same value `type.sign` returns for a local signer.
+   */
+  signOperation<TBody>(
+    type: SignedOperationType<TBody>,
+    request: SignedOperationFields<TBody>,
+  ): Promise<SignedOperation<TBody>>;
+  /**
    * Idempotently unsubscribe and permanently invalidate this adapter, clearing its
    * approval. Does not revoke provider permission or cancel pending requests.
    * A late response cannot reactivate the adapter. Use provider `disconnect` to
@@ -323,6 +352,11 @@ export function createProviderWalletClient(
     provider.supportedMethods?.includes("getCapabilities") ?? false;
   const supportsTokenAuthorization =
     provider.supportedMethods?.includes("tokenAuthorization") ?? false;
+  const supportsSignOperation =
+    provider.supportedMethods?.includes("signOperation") ?? false;
+  const operationNetwork = toNetworkHash(
+    sha256Hash(fixedFromBase58(networkHash, 32)),
+  );
   let invalidated = false;
   let busy = false;
   let sessionSnapshot: string | undefined;
@@ -627,6 +661,65 @@ export function createProviderWalletClient(
     });
   }
 
+  function signOperation<TBody>(
+    type: SignedOperationType<TBody>,
+    input: SignedOperationFields<TBody>,
+  ): Promise<SignedOperation<TBody>> {
+    return run(async () => {
+      if (!supportsSignOperation)
+        throw providerError(
+          4200,
+          "The wallet provider does not sign SignedOp operations",
+        );
+      // Everything the operation carries is taken before the first await, so
+      // a request mutated while the wallet prompt is open cannot make the
+      // returned operation disagree with what was signed.
+      const verifyingContract = contractAddress(
+        new Uint8Array(input.verifyingContract),
+      );
+      const { blockExpiryHeight, nonce } = input;
+      const body = structuredClone(input.body);
+      // The wallet's own parser, so a value it would reject fails here first.
+      const operation = parseProviderRequest({
+        method: "signOperation",
+        params: {
+          account: account.address,
+          networkHash,
+          verifyingContract: toBase58(verifyingContract),
+          blockExpiryHeight: String(blockExpiryHeight),
+          nonce: String(nonce),
+          body: toHex0x(type.encodeBody(body)),
+        },
+      });
+      const preimage = type.preimage({
+        network: operationNetwork,
+        verifyingContract,
+        blockExpiryHeight,
+        nonce,
+        body,
+      });
+      await checkSession();
+      const value = await request(operation);
+      assertActive();
+      let signed;
+      try {
+        signed = await verifySignOperationResult(value, preimage, account);
+      } catch (error) {
+        invalidate();
+        throw error;
+      }
+      await checkSession();
+      return Object.freeze({
+        op: Object.freeze({
+          block_expiry_height: blockExpiryHeight,
+          nonce,
+          body,
+        }),
+        signature: ed25519Signature(fromHex0x(signed.signature)),
+      });
+    });
+  }
+
   const base: Omit<
     ProviderWalletClient,
     "executeAndWait" | "executeCallsAndWait" | "deployContractAndWait"
@@ -705,6 +798,7 @@ export function createProviderWalletClient(
       }),
     signTransaction: (input) => signApproved(input),
     submitTransaction: (input) => submitTransaction(input),
+    signOperation,
     dispose() {
       invalidate();
       if (!disposed) {
@@ -840,6 +934,10 @@ export function createProviderWalletClient(
     signTransaction: async (input) => {
       assertIdle();
       return base.signTransaction(input);
+    },
+    signOperation: async (type, input) => {
+      assertIdle();
+      return base.signOperation(type, input);
     },
     // The guard runs inside, so a busy adapter still reports transaction facts.
     submitTransaction: (input) =>

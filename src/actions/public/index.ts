@@ -37,6 +37,11 @@ export {
   type EffectiveContractSpecResult,
 } from "./getEffectiveContractSpec.js";
 export {
+  describeSignedOperationRequest,
+  type SignedOperationDescription,
+  type SignedOperationRequestBytes,
+} from "./describeSignedOperationRequest.js";
+export {
   decodeDefaultWalletRequests,
   describeDefaultWalletRequests,
   type WalletMint,
