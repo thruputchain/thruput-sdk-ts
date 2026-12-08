@@ -21,8 +21,15 @@ import { assert, describe, expect, it, vi } from "vitest";
 import { Point, utils, verifyAsync } from "@noble/ed25519";
 import { sha512 } from "@noble/hashes/sha2.js";
 import { createThruputClient } from "../client.js";
-import { toHex0x } from "../actions/hex.js";
-import { hashFromBase58, toBase58 } from "../encoding.js";
+import { fromHex0x, toHex0x } from "../actions/hex.js";
+import { fixedFromBase58, hashFromBase58, toBase58 } from "../encoding.js";
+import { defineSignedOperation } from "../signedOp/operation.js";
+import { signedOperationPreimage } from "../signedOp/preimage.js";
+import {
+  transferType,
+  walletSpec,
+  type Transfer,
+} from "../testing/signedOperation.js";
 import { hashTransaction } from "../derivation/transactionHash.js";
 import { Ed25519Signer } from "../signers/ed25519.js";
 import { signTransaction } from "../transaction/sign.js";
@@ -131,6 +138,29 @@ async function setup(
         )
           throw new WalletProviderError(4100, "No approval");
         return { hash: signedResult.hash };
+      case "signOperation": {
+        // As a wallet does: type the body from the verifying contract's spec.
+        const { params } = request;
+        const transfer = defineSignedOperation<Transfer>({
+          spec: walletSpec(transferType),
+        });
+        const body = fromHex0x(params.body);
+        transfer.decodeBody(body);
+        const signature = await signer.sign(
+          signedOperationPreimage({
+            network: signingNetwork,
+            verifyingContract: contractAddress(
+              fixedFromBase58(params.verifyingContract, 32),
+            ),
+            typeDef: transfer.typeDef,
+            type: transfer.type,
+            blockExpiryHeight: blockHeight(BigInt(params.blockExpiryHeight)),
+            nonce: BigInt(params.nonce),
+            body,
+          }),
+        );
+        return { signature: toHex0x(ed25519Of(signature)) };
+      }
     }
   });
   const unsubscribe = vi.fn();
@@ -1143,6 +1173,7 @@ describe("external provider wallet", () => {
       "prepareExecution",
       "signTransaction",
       "submitTransaction",
+      "signOperation",
       "dispose",
       "deployContractAndWait",
       "executeAndWait",
@@ -1833,6 +1864,92 @@ describe("external provider wallet", () => {
         networkHash,
       }),
     ).toThrow(expect.objectContaining({ code: "walletNetworkMismatch" }));
+    wallet.dispose();
+  });
+});
+
+describe("provider signed operations", () => {
+  const transfer = defineSignedOperation<Transfer>({
+    spec: walletSpec(transferType),
+  });
+  const operation = {
+    verifyingContract: contractAddress(new Uint8Array(32).fill(3)),
+    blockExpiryHeight: 1_000n,
+    nonce: 7n,
+    body: { to: contractAddress(new Uint8Array(32).fill(7)), amount: 42n },
+  };
+  async function signing() {
+    const { client, provider, request, wallet } = await setup();
+    wallet.dispose();
+    request.mockClear();
+    return {
+      request,
+      wallet: createProviderWalletClient({
+        client,
+        account,
+        networkHash,
+        provider: {
+          ...provider,
+          supportedMethods: ["getCapabilities", "signOperation"],
+        },
+      }),
+    };
+  }
+
+  it("signs through the provider and returns what a local signer would", async () => {
+    const { wallet, request } = await signing();
+    const signed = await wallet.signOperation(transfer, operation);
+    // Ed25519 is deterministic: the wallet signed exactly this operation.
+    expect(signed).toEqual(
+      await transfer.sign(signer, { ...operation, network: signingNetwork }),
+    );
+    expect(request).toHaveBeenCalledWith({
+      method: "signOperation",
+      params: {
+        account: account.address,
+        networkHash,
+        verifyingContract: toBase58(operation.verifyingContract),
+        blockExpiryHeight: "1000",
+        nonce: "7",
+        body: toHex0x(transfer.encodeBody(operation.body)),
+      },
+    });
+    wallet.dispose();
+  });
+
+  it("refuses before any request when the provider does not announce it", async () => {
+    const { wallet, request } = await setup();
+    await expect(
+      wallet.signOperation(transfer, operation),
+    ).rejects.toMatchObject({ code: "walletMethodUnsupported" });
+    expect(request).not.toHaveBeenCalled();
+    wallet.dispose();
+    const capable = await signing();
+    await expect(
+      capable.wallet.signOperation(transfer, { ...operation, nonce: -1n }),
+    ).rejects.toMatchObject({ code: "walletInvalidParams" });
+    expect(capable.request).not.toHaveBeenCalled();
+    capable.wallet.dispose();
+  });
+
+  it("rejects a signature over another typing of the request, and invalidates", async () => {
+    const { wallet, request } = await signing();
+    const answer = request.getMockImplementation()!;
+    request.mockImplementation(async (input) =>
+      input.method === "signOperation"
+        ? {
+            signature: toHex0x(
+              ed25519Of(await signer.sign(Uint8Array.of(1, 2, 3))),
+            ),
+          }
+        : answer(input),
+    );
+    await expect(
+      wallet.signOperation(transfer, operation),
+    ).rejects.toMatchObject({ code: "walletInternalError" });
+    await expect(
+      wallet.signOperation(transfer, operation),
+    ).rejects.toMatchObject({ code: "walletUnauthorized" });
     wallet.dispose();
   });
 });
