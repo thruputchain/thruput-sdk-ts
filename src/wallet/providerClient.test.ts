@@ -54,8 +54,8 @@ import { defaultWalletAdapter } from "./invocationAdapter.js";
 import { prepareContractDeployment } from "./deployment.js";
 import { isThruputError, type ThruputError } from "../errors/thruputError.js";
 import { DefaultWallet } from "../contracts/default_wallet.js";
-import { ERC20 } from "../contracts/erc20.js";
-import { ERC20Permit } from "../contracts/erc20_permit.js";
+import { Token } from "../contracts/token.js";
+import { TokenPermit } from "../contracts/token_permit.js";
 import { mintToken } from "../contract/authorization.js";
 import { describeDefaultWalletRequests } from "../actions/public/decodeWalletRequests.js";
 import { Counter } from "../../examples/generated/counter.js";
@@ -647,7 +647,7 @@ describe("provider atomic batches", () => {
       },
     });
     const spend = () =>
-      ERC20Permit.v0_1.transferFromSigned.call({
+      TokenPermit.v0_1.transferFromSigned.call({
         address: NATIVE_TOKEN_ADDRESS,
         gasLimit: gasAmount(1000n),
         args: {
@@ -718,7 +718,7 @@ describe("provider atomic batches", () => {
       // Raw execution options spread into a typed request, as an app might.
       const rawOptions = { authorization: withGrant().authorization } as object;
       const transfer = () =>
-        ERC20.v0_1.transfer.call({
+        Token.v0_1.transfer.call({
           address: NATIVE_TOKEN_ADDRESS,
           gasLimit: gasAmount(1000n),
           args: {

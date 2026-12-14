@@ -6,7 +6,7 @@ import {
   toBase58,
   addressFromBase58,
 } from "../src/index.js";
-import { ERC20 } from "../src/contracts/index.js";
+import { Token } from "../src/contracts/index.js";
 import { exampleCluster } from "./lib/cluster.js";
 const addressText = process.env.THRUPUT_ADDRESS;
 if (!addressText)
@@ -19,8 +19,8 @@ const client = await createThruputClient({
   cluster: exampleCluster("localnet"),
 });
 
-// Simulate the read-only ERC20 call and decode its typed result.
-const response = await ERC20.v0_1.getBalanceOf.view({
+// Simulate the read-only Token call and decode its typed result.
+const response = await Token.v0_1.getBalanceOf.view({
   client,
   address: NATIVE_TOKEN_ADDRESS,
   caller: address,

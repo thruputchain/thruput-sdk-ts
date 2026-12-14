@@ -14,7 +14,7 @@ import { readContractArtifactSpec } from "./artifact.js";
 
 const spec = new Uint8Array(
   readFileSync(
-    new URL("../../specs/contracts/erc20.spec.xdr", import.meta.url),
+    new URL("../../specs/contracts/token.spec.xdr", import.meta.url),
   ),
 );
 // A v7 header is 120 bytes, with the code size at 44 and the initial-memory

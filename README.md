@@ -206,20 +206,20 @@ import { gasAmount, type ContractAddress } from "@thruputchain/client";
 
 Generated contract bindings are exported separately. Each interface nests its
 methods and their argument, result, and exception types under the major version
-its entrypoints hash (`ERC20.v0_1.transfer`, `ERC20.v0_1.TransferArgs`); named
+its entrypoints hash (`Token.v0_1.transfer`, `Token.v0_1.TransferArgs`); named
 types, enum values, and event descriptors nest under the declaring crate and
-major (`thruput_erc20_if.v0_1.events.TransferEvent`).
+major (`thruput_token_if.v0_1.events.TransferEvent`).
 
 ```ts
-import { ERC20 } from "@thruputchain/client/contracts";
+import { Token } from "@thruputchain/client/contracts";
 
-const balance = await ERC20.v0_1.getBalanceOf.view({
+const balance = await Token.v0_1.getBalanceOf.view({
   client,
   address: tokenAddress,
   args: { addr: accountAddress },
 });
 
-const transfer = ERC20.v0_1.transfer.invocation(tokenAddress, gasLimit, {
+const transfer = Token.v0_1.transfer.invocation(tokenAddress, gasLimit, {
   receiver: recipientAddress,
   amount: 1_000n,
 });
@@ -249,7 +249,7 @@ Pass request options to public actions and put `signal` inside generated view op
 const controller = new AbortController();
 const { signal } = controller;
 const tip = await client.getChainTip({}, { signal });
-const balance = await ERC20.v0_1.getBalanceOf.view({
+const balance = await Token.v0_1.getBalanceOf.view({
   client,
   address: tokenAddress,
   args: { addr: accountAddress },
@@ -267,7 +267,7 @@ does not cancel a transaction. See [read errors](https://www.thruput.network/doc
 Use the descriptor for the known method to decode calldata:
 
 ```ts
-const { receiver, amount } = ERC20.v0_1.transfer.decodeArgs(transfer.calldata);
+const { receiver, amount } = Token.v0_1.transfer.decodeArgs(transfer.calldata);
 ```
 
 `decodeArgs` returns typed arguments and rejects incomplete or trailing bytes.
@@ -293,7 +293,7 @@ they help diagnose installations. Use `wireFormat` for RPC compatibility decisio
 Use the height from a successful receipt as a freshness floor for a single read:
 
 ```ts
-const balance = await ERC20.v0_1.getBalanceOf.view({
+const balance = await Token.v0_1.getBalanceOf.view({
   client,
   address: tokenAddress,
   args: { addr: accountAddress },
@@ -331,8 +331,8 @@ Use `readViews` when several contract reads must use the same committed state:
 ```ts
 const snapshot = await client.readViews({
   calls: [
-    ERC20.v0_1.totalSupply.viewRequest({ address: tokenAddress }),
-    ERC20.v0_1.getBalanceOf.viewRequest({
+    Token.v0_1.totalSupply.viewRequest({ address: tokenAddress }),
+    Token.v0_1.getBalanceOf.viewRequest({
       address: tokenAddress,
       args: { addr: accountAddress },
     }),
@@ -369,8 +369,8 @@ client's wait.
 ### Event and sender history
 
 ```ts
-import { thruput_erc20_if } from "@thruputchain/client/contracts";
-const { TransferEvent } = thruput_erc20_if.v0_1.events;
+import { thruput_token_if } from "@thruputchain/client/contracts";
+const { TransferEvent } = thruput_token_if.v0_1.events;
 const page = await client.getContractEvents({
   event: TransferEvent,
   addresses: [tokenAddress],
@@ -449,7 +449,7 @@ more than one copy of the package.
 import { isThruputError } from "@thruputchain/client";
 
 try {
-  await ERC20.v0_1.getBalanceOf.view({
+  await Token.v0_1.getBalanceOf.view({
     client,
     address: tokenAddress,
     args: { addr: accountAddress },
@@ -747,10 +747,10 @@ wallet, whose address is `spender`, to spend up to `amount` in this transaction.
 
 ```ts
 import { gasAmount, mintToken } from "@thruputchain/client";
-import { ERC20Permit } from "@thruputchain/client/contracts";
+import { TokenPermit } from "@thruputchain/client/contracts";
 import { NATIVE_TOKEN_ADDRESS } from "@thruputchain/protocol";
 
-const spend = ERC20Permit.v0_1.transferFromSigned.call({
+const spend = TokenPermit.v0_1.transferFromSigned.call({
   address: NATIVE_TOKEN_ADDRESS,
   gasLimit: gasAmount(500_000n),
   args: {
@@ -785,7 +785,7 @@ const issue = SignedOp.v0_2.executeSignedOp.call({
   gasLimit: gasAmount(2_000_000n),
   args: signed,
 });
-const spendPermit = ERC20Permit.v0_1.transferFromSigned.call({
+const spendPermit = TokenPermit.v0_1.transferFromSigned.call({
   address: NATIVE_TOKEN_ADDRESS,
   gasLimit: gasAmount(500_000n),
   args: { grant: returnedToken(issue).as("PermitGrant"), receiver, amount },
@@ -851,7 +851,7 @@ native deployment API above transfers the explicit `amount` before deploying and
 initializing the contract in the same transaction. Size that amount for the code
 and initialized storage, and budget root gas for the complete operation.
 
-The standard ERC20 binding uses `adjustAllowance` with
+The standard Token binding uses `adjustAllowance` with
 `{ spender, difference }`, not `approve`. `difference` is signed: positive
 increases the allowance, negative reduces it. Adjustments may merge with
 concurrent spending and adjustments, so reading the current allowance and
@@ -916,7 +916,7 @@ bound to `T`; `defineSignedOperation({ spec })` does the same for any spec.
 
 ```ts
 import { returnedToken } from "@thruputchain/client/contract";
-import { ERC20Permit } from "@thruputchain/client/contracts";
+import { TokenPermit } from "@thruputchain/client/contracts";
 import { randomNonce } from "@thruputchain/client/signed-op";
 import { SignedOp, signedOperation } from "./generated/permit_wallet.js";
 
@@ -937,7 +937,7 @@ const issue = SignedOp.v0_2.executeSignedOp.call({
   gasLimit,
   args: { op, signature },
 });
-const spend = ERC20Permit.v0_1.transferFromSigned.call({
+const spend = TokenPermit.v0_1.transferFromSigned.call({
   address: token,
   gasLimit,
   args: { grant: returnedToken(issue).as("PermitGrant"), receiver, amount },

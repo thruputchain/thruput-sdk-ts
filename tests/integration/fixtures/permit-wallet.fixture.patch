@@ -1,14 +1,16 @@
+diff --git a/fixtures/permit_wallet/src/lib.rs b/fixtures/permit_wallet/src/lib.rs
+index 0fd0dc2..ba3e806 100644
 --- a/fixtures/permit_wallet/src/lib.rs
 +++ b/fixtures/permit_wallet/src/lib.rs
-@@ -18,7 +18,7 @@
- thruput_sdk::declare_mock_contract!();
- 
- use thruput_erc20_permit_if::{
+@@ -25,7 +25,7 @@ use thruput_sdk::types::{Ed25519PublicKey, Ed25519Signature};
+ use thruput_sdk::*;
+ use thruput_signed_op::{Operation, SignedOp, SignedOpReplayCache};
+ use thruput_token_permit_if::{
 -    DeleteAllowanceGrant, DeleteAllowanceRequest, PermitGrant, PermitRequest,
-+    DeleteAllowanceGrant, DeleteAllowanceRequest, ERC20PermitClient, PermitGrant, PermitRequest,
++    DeleteAllowanceGrant, DeleteAllowanceRequest, PermitGrant, PermitRequest, TokenPermitClient,
  };
- use thruput_sdk::mintable::{AuthTokenPreimage, MintableType};
- use thruput_sdk::signer::{AnyOf, Signed};
+ 
+ /// What goes into a grant mint: `#[contract_type]` generates a preimage mirror
 @@ -43,6 +43,13 @@ pub enum WalletRequest {
      DeleteAllowance(DeleteAllowanceRequest) = 1,
  }
@@ -33,7 +35,7 @@
 +        if minter != get_caller() {
 +            throw(WalletError::NotAdministrator);
 +        }
-+        ERC20PermitClient::new(token).transfer_from_signed(
++        TokenPermitClient::new(token).transfer_from_signed(
 +            permit.grant, &permit.receiver, permit.amount,
 +        );
 +    }

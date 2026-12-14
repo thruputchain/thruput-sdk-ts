@@ -162,30 +162,30 @@ describe("majorVersionFromSemver", () => {
 
 describe("deriveEntrypointID", () => {
   it("returns an 8-byte ContractEntrypointID", () => {
-    const id = deriveEntrypointID("ERC20", "1.0.0", "transfer");
+    const id = deriveEntrypointID("Token", "1.0.0", "transfer");
     expect(id.length).toBe(8);
   });
 
   it("is deterministic", () => {
-    const id1 = deriveEntrypointID("ERC20", "1.0.0", "transfer");
-    const id2 = deriveEntrypointID("ERC20", "1.0.0", "transfer");
+    const id1 = deriveEntrypointID("Token", "1.0.0", "transfer");
+    const id2 = deriveEntrypointID("Token", "1.0.0", "transfer");
     expect(toHex(id1)).toBe(toHex(id2));
   });
 
   it("different method names produce different IDs", () => {
-    const id1 = deriveEntrypointID("ERC20", "1.0.0", "transfer");
-    const id2 = deriveEntrypointID("ERC20", "1.0.0", "approve");
+    const id1 = deriveEntrypointID("Token", "1.0.0", "transfer");
+    const id2 = deriveEntrypointID("Token", "1.0.0", "approve");
     expect(toHex(id1)).not.toBe(toHex(id2));
   });
 
   it("different versions produce different IDs", () => {
-    const id1 = deriveEntrypointID("ERC20", "1.0.0", "transfer");
-    const id2 = deriveEntrypointID("ERC20", "2.0.0", "transfer");
+    const id1 = deriveEntrypointID("Token", "1.0.0", "transfer");
+    const id2 = deriveEntrypointID("Token", "2.0.0", "transfer");
     expect(toHex(id1)).not.toBe(toHex(id2));
   });
 
   it("different interface names produce different IDs", () => {
-    const id1 = deriveEntrypointID("ERC20", "1.0.0", "transfer");
+    const id1 = deriveEntrypointID("Token", "1.0.0", "transfer");
     const id2 = deriveEntrypointID("Governance", "1.0.0", "transfer");
     expect(toHex(id1)).not.toBe(toHex(id2));
   });

@@ -59,12 +59,12 @@ const requiredExports = {
   "./contracts": [
     "DefaultWallet",
     "DevWallet",
-    "ERC20",
-    "ERC20Metadata",
+    "Token",
+    "TokenMetadata",
     "SignedOp",
-    "decodeERC20Event",
+    "decodeTokenEvent",
     "default_wallet",
-    "thruput_erc20_if",
+    "thruput_token_if",
     "thruput_signed_op_if",
   ],
   "./signers": ["Ed25519Signer", "MlDsa65Signer", "verifyMlDsa65"],
@@ -139,9 +139,9 @@ for (const [subpath, entry] of Object.entries(pkg.exports)) {
         }
       }
       if (subpath === "./contracts") {
-        if (typeof mod.ERC20?.v0_1?.transfer?.invocation !== "function") {
+        if (typeof mod.Token?.v0_1?.transfer?.invocation !== "function") {
           failures.push(
-            `${subpath} (${condition}): ERC20.v0_1.transfer is not a method descriptor`,
+            `${subpath} (${condition}): Token.v0_1.transfer is not a method descriptor`,
           );
         }
       }

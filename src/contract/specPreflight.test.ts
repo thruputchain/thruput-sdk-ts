@@ -85,7 +85,7 @@ it("round-trips a spec near the schema work limit with the shared codec limits",
 it("accepts standard specs and rejects every truncated prefix", () => {
   const bytes = new Uint8Array(
     readFileSync(
-      new URL("../../specs/contracts/erc20.spec.xdr", import.meta.url),
+      new URL("../../specs/contracts/token.spec.xdr", import.meta.url),
     ),
   );
   expect(() => preflightContractSpec(bytes)).not.toThrow();

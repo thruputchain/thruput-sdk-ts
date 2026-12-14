@@ -53,7 +53,7 @@ export type ThruputErrorOf<TCode extends ThruputErrorCode = ThruputErrorCode> =
  * @example
  * ```ts
  * try {
- *   await ERC20.v0_1.getBalanceOf.view({
+ *   await Token.v0_1.getBalanceOf.view({
  *     client,
  *     address: tokenAddress,
  *     args: { addr: accountAddress },

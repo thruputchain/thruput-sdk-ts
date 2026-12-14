@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { contractAddress } from "@thruputchain/protocol";
 import { CxsWriter } from "@thruputchain/xdr";
-import { ERC20 } from "../../contracts/index.js";
+import { Token } from "../../contracts/index.js";
 import { testRpc } from "../../testing/nativeRpc.js";
 import { UnsupportedRpcValue } from "../../rpc/codec.js";
 import { toHex0x } from "../hex.js";
@@ -14,7 +14,7 @@ const returned = {
   gasUsed: "17",
   events: [],
 };
-const call = ERC20.v0_1.totalSupply.viewRequest({ address });
+const call = Token.v0_1.totalSupply.viewRequest({ address });
 describe("native shared-snapshot reads", () => {
   it("preserves ordered successful, fault and future outcomes at one state height", async () => {
     const request = vi.fn(async () => ({

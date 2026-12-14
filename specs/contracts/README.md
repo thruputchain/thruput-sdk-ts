@@ -3,7 +3,7 @@
 These canonical `.spec.xdr` files are the complete inputs to
 `scripts/regenerate-contract-bindings.sh`. CI and publishing use the `thruput`
 CLI crate at the version pinned in `scripts/integration-versions.json`
-(currently 0.48.0, installed with `cargo install thruput@0.48.0 --locked`). Set
+(currently 0.49.1, installed with `cargo install thruput@0.49.1 --locked`). Set
 `THRUPUT_CLI` to that executable when checking or regenerating bindings locally.
 
 The generator nests each interface under its major and each named type, enum,
@@ -13,13 +13,13 @@ declared name).
 
 | Input                     | Generated binding                 | SHA-256                                                            |
 | ------------------------- | --------------------------------- | ------------------------------------------------------------------ |
-| `erc20.spec.xdr`          | `src/contracts/erc20.ts`          | `2420c7d2526fd032d166829ad29762816f5fdc228456a76b6cbfe84ac8d075f1` |
+| `token.spec.xdr`          | `src/contracts/token.ts`          | `ba255c2a5b3c106d749cd47dcda1495978e695861612fa3be55162fa6058ab14` |
 | `recursive_type.spec.xdr` | `src/contracts/recursive_type.ts` | `b2636fcf050b864faf54da233306f283515dbaa82a6979abe8f12f89746d8983` |
 | `default_wallet.spec.xdr` | `src/contracts/default_wallet.ts` | `caa95a172d18edc80bca5f3d86629cfcc143b7fd30732daa3f041d6f5adc8409` |
 | `dev_wallet.spec.xdr`     | `src/contracts/dev_wallet.ts`     | `a48e5253d576cf73d85686746edbd7c361acc06a7b06d01f5946dc94703228d2` |
 | `counter.spec.xdr`        | `examples/generated/counter.ts`   | `aca19f7fc19e0a7615aa47cafeadf8f92462ec77616f372313f87c6baaed17f3` |
 | `signed_op.spec.xdr`      | `src/contracts/signed_op.ts`      | `904c7165f6f3221e0271b3bb5287fd3f483fba5fff8d8224b6a3fb624409c37a` |
-| `erc20_permit.spec.xdr`   | `src/contracts/erc20_permit.ts`   | `40c042c19bdfe832f9913f047a58c5b3c1b2aff00e88fbe0ad7fec818adeb37b` |
+| `token_permit.spec.xdr`   | `src/contracts/token_permit.ts`   | `60a3018f126fa01a3815fc8f81b3420bc8850ee6f65a84e0d446e11a2a97f312` |
 
 The specs are in the spec format that records generic types (contract spec
 schema 2). `signed_op.spec.xdr` was rebuilt for it, as below. The others carry
@@ -36,7 +36,7 @@ none). A Counter rebuilt with the new SDK produces exactly the converted
   `op: Operation<Opaque>`. Rebuild it with the released CLI and SDK before
   this ships.
 
-Each spec was extracted with `thruput build` from CLI 0.39.0. The interfaces
+Unless specified below, specs were extracted with `thruput build` from CLI 0.39.0. The interfaces
 and `recursive_type` use the `nightly-2026-07-01` toolchain; the wallets use
 hogd's `nightly-2026-05-01`:
 
@@ -44,23 +44,12 @@ hogd's `nightly-2026-05-01`:
   0.1.68, built from that crate's rv32 spec carrier at
   `thruputchain/thruput-sdk-rs@4fd125a082d404edf449267bb2ad8a4c333aa1d8`
   (SDK 0.57.0).
-- `erc20.spec.xdr` combines the `thruput-erc20-if` and
-  `thruput-erc20-metadata-if` 0.1.68 interfaces: the ERC20 spec carrier at the
-  same revision, anchoring `ERC20` and `ERC20Metadata` (the committed carrier
-  anchors `ERC20` and `ERC20AllowanceExpiry`; the metadata anchor and a
-  `thruput-erc20-metadata-if` path dependency replace the expiry anchor for
-  the build, keeping the binding's previous scope). Interface 0.1.68 renames
-  `clear_allowance` and `clear_balance` to `delete_allowance` and
-  `delete_balance`, adds `AllowanceDeleteEvent`, drops `burn` and `BurnEvent`,
-  and carries amounts as `i128`. Its event signatures and ERC20 error selectors
-  use `thruput` preimages; hog-devnode 0.1.31-rc.16 is the first devnode whose
-  native token emits them.
-- `erc20_permit.spec.xdr` is the ERC20Permit interface of
-  `thruput-erc20-permit-if` 0.1.68 at the same revision. That crate ships no
-  spec carrier, so one was added for the build: an `entrypoints` feature, a
-  `thruput_erc20_permit_if` rv32 bin, and a `main.rs` anchoring
-  `thruput_erc20_permit_if::ERC20Permit`, mirroring the ERC20 carrier.
-  `clear_allowance_signed` is now `delete_allowance_signed`.
+- `token.spec.xdr` and `token_permit.spec.xdr` come from the
+  `thruput-token-if` and `thruput-token-permit-if` RV32 carriers at
+  [SDK 0.67.1](https://github.com/thruputchain/thruput-sdk-rs/tree/666d90f131ceab1d57f2784a05d6b39cce2760d2).
+  The first anchors Token, TokenMint, TokenAllowanceExpiry, TokenMetadata
+  and InterfaceDiscovery. StandardToken composes these bindings in the
+  client without introducing a separate wire interface.
 - `recursive_type.spec.xdr` is `example-contracts/recursive_type` at the same
   revision. Its bytes are unchanged from the previous pin.
 - `default_wallet.spec.xdr` is the wallet at

@@ -9,27 +9,27 @@ import {
   type ContractSpec,
 } from "@thruputchain/contract-spec";
 import { deriveEntrypointID } from "../derivation/entrypointId.js";
-import { ERC20Permit, thruput_erc20_permit_if, spec } from "./erc20_permit.js";
+import { TokenPermit, thruput_token_permit_if, spec } from "./token_permit.js";
 
-const { ERC20PermitError } = thruput_erc20_permit_if.v0_1.error;
+const { TokenPermitError } = thruput_token_permit_if.v0_1.error;
 
-// The finalized spec of `thruput-erc20-permit-if`, built from an rv32 spec
-// carrier anchoring `ERC20Permit`: the input the binding was generated from.
+// The finalized spec of `thruput-token-permit-if`, built from an rv32 spec
+// carrier anchoring `TokenPermit`: the input the binding was generated from.
 const specPath = fileURLToPath(
-  new URL("../../specs/contracts/erc20_permit.spec.xdr", import.meta.url),
+  new URL("../../specs/contracts/token_permit.spec.xdr", import.meta.url),
 );
 const pinned: ContractSpec = deserialize(
   new Uint8Array(readFileSync(specPath)),
   contractSpecCodec.ContractSpec,
 );
 
-describe("ERC20Permit binding", () => {
+describe("TokenPermit binding", () => {
   it("embeds the pinned interface spec", () => {
     expect(spec).toEqual(pinned);
     expect(spec.interfaces).toHaveLength(1);
     const iface = spec.interfaces[0]!;
-    expect(iface.name).toBe("ERC20Permit");
-    expect(iface.vers).toBe("0.1.68");
+    expect(iface.name).toBe("TokenPermit");
+    expect(iface.vers).toBe("0.1.84");
     expect([...iface.methods.map((m) => m.name)].sort()).toEqual([
       "delete_allowance_signed",
       "increase_allowance_signed",
@@ -40,11 +40,11 @@ describe("ERC20Permit binding", () => {
     const declared = iface.throws.map((t) =>
       t.ty.v === ContractTypeKind.Named ? t.ty.named.name.declared : t.ty.v,
     );
-    expect([...declared].sort()).toEqual(["ERC20Error", "ERC20PermitError"]);
+    expect([...declared].sort()).toEqual(["TokenError", "TokenPermitError"]);
   });
 
   it("names every refusal", () => {
-    expect(ERC20PermitError).toEqual({
+    expect(TokenPermitError).toEqual({
       NotSpender: 1n,
       ExceedsGrant: 2n,
     });
@@ -53,22 +53,22 @@ describe("ERC20Permit binding", () => {
   it("derives every entrypoint from the interface", () => {
     const iface = spec.interfaces[0]!;
     const cases = [
-      // Pinned against sha256("ERC20Permit::0.1::<method>")[0..8], the Rust
+      // Pinned against sha256("TokenPermit::0.1::<method>")[0..8], the Rust
       // `contract_entrypoint_id` derivation, computed outside the generator.
       [
-        ERC20Permit.v0_1.transferFromSigned,
+        TokenPermit.v0_1.transferFromSigned,
         "transfer_from_signed",
-        "87c3df36183d4aec",
+        "197cb7460822f219",
       ],
       [
-        ERC20Permit.v0_1.increaseAllowanceSigned,
+        TokenPermit.v0_1.increaseAllowanceSigned,
         "increase_allowance_signed",
-        "3a47108e9850272e",
+        "4cfd95052276da89",
       ],
       [
-        ERC20Permit.v0_1.deleteAllowanceSigned,
+        TokenPermit.v0_1.deleteAllowanceSigned,
         "delete_allowance_signed",
-        "0a791be04a1d1c4b",
+        "dc0d562c40b3e7bc",
       ],
     ] as const;
     for (const [method, name, expected] of cases) {

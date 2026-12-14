@@ -28,7 +28,7 @@ import {
   toHex0x,
 } from "@thruputchain/client";
 import { parseProviderRequest } from "@thruputchain/client/provider";
-import { ERC20, ERC20Permit, SignedOp } from "@thruputchain/client/contracts";
+import { Token, TokenPermit, SignedOp } from "@thruputchain/client/contracts";
 import {
   NATIVE_TOKEN_ADDRESS,
   codec,
@@ -111,7 +111,7 @@ test(
       });
 
     const balance = (minStateBlockHeight) =>
-      ERC20.v0_1.getBalanceOf.view({
+      Token.v0_1.getBalanceOf.view({
         client,
         address: NATIVE_TOKEN_ADDRESS,
         args: { addr: recipient.address },
@@ -120,7 +120,7 @@ test(
     const execute = (calls) =>
       wallet.executeCallsAndWait({ gasLimit: rootGas, calls }, wait);
     const spend = (grant, amount) =>
-      ERC20Permit.v0_1.transferFromSigned.call({
+      TokenPermit.v0_1.transferFromSigned.call({
         address: NATIVE_TOKEN_ADDRESS,
         gasLimit: callGas,
         args: { receiver: recipient.address, grant, amount },
@@ -204,7 +204,7 @@ test(
     };
 
     await t.test(
-      "forwards a SignedOp wallet's returned grant to ERC20Permit",
+      "forwards a SignedOp wallet's returned grant to TokenPermit",
       async () => {
         const issue = fixtureMethod(
           verifier.spec,

@@ -88,7 +88,7 @@ import type {
   TransactionRefPage,
 } from "@thruputchain/client";
 
-import { ERC20 as BatchERC20Versions } from "@thruputchain/client/contracts";
+import { Token as BatchTokenVersions } from "@thruputchain/client/contracts";
 import {
   getContractEvents,
   iterateEventPages,
@@ -100,10 +100,10 @@ async function typedSnapshotBoundary(
   address: ContractAddress,
   authClaim: import("@thruputchain/protocol").AuthClaim,
 ) {
-  const BatchERC20 = BatchERC20Versions.v0_1;
+  const BatchToken = BatchTokenVersions.v0_1;
   const client = await createThruputClient({ transport });
-  const bound = getContract({ binding: BatchERC20, address, client });
-  const single = await BatchERC20.totalSupply.view({
+  const bound = getContract({ binding: BatchToken, address, client });
+  const single = await BatchToken.totalSupply.view({
     assumedAuth: authClaim,
     client,
     address,
@@ -119,7 +119,7 @@ async function typedSnapshotBoundary(
     void value;
   }
   await bound.totalSupply.view({ minStateBlockHeight: 42n });
-  const prepared = BatchERC20.totalSupply.viewRequest({
+  const prepared = BatchToken.totalSupply.viewRequest({
     address,
     assumedAuth: authClaim,
   });
@@ -132,16 +132,16 @@ async function typedSnapshotBoundary(
   });
   const singleInput = { address, minStateBlockHeight: 42n };
   // @ts-expect-error prepared calls cannot carry a freshness floor, including through variables
-  BatchERC20.totalSupply.viewRequest(singleInput);
+  BatchToken.totalSupply.viewRequest(singleInput);
   // @ts-expect-error bound prepared calls cannot carry a freshness floor
   bound.totalSupply.viewRequest({ minStateBlockHeight: 42n });
   const transactionInput = { ...singleInput, gasLimit: gasAmount(123n) };
   // @ts-expect-error read freshness cannot leak into transaction options
-  BatchERC20.totalSupply.call(transactionInput);
+  BatchToken.totalSupply.call(transactionInput);
   const singleRequest = { ...prepared.request, minStateBlockHeight: 42n };
   // Runtime strict validation rejects this extra field from a structurally compatible variable.
   await client.simulateInvocations({ invocations: [singleRequest] });
-  await BatchERC20.totalSupply.view({
+  await BatchToken.totalSupply.view({
     client,
     address,
     // @ts-expect-error heights are bigint, never JSON numbers at the public client boundary
@@ -149,8 +149,8 @@ async function typedSnapshotBoundary(
   });
   const result = await readViews(client, {
     calls: [
-      BatchERC20.totalSupply.viewRequest({ address }),
-      BatchERC20.transfer.viewRequest({
+      BatchToken.totalSupply.viewRequest({ address }),
+      BatchToken.transfer.viewRequest({
         address,
         args: { receiver: address, amount: 1n },
       }),
@@ -169,9 +169,9 @@ async function typedSnapshotBoundary(
     void value;
   }
   // @ts-expect-error getBalanceOf requires its generated argument object
-  BatchERC20.getBalanceOf.viewRequest({ address });
+  BatchToken.getBalanceOf.viewRequest({ address });
   // @ts-expect-error no arguments are accepted by totalSupply
-  BatchERC20.totalSupply.viewRequest({ address, args: {} });
+  BatchToken.totalSupply.viewRequest({ address, args: {} });
 }
 void typedSnapshotBoundary;
 import {
@@ -180,13 +180,13 @@ import {
 } from "@thruputchain/client/contract";
 import type { ContractSpec, SignedToken } from "@thruputchain/client/contract";
 import {
-  ERC20,
-  ERC20Metadata,
+  Token,
+  TokenMetadata,
   DefaultWallet,
   DevWallet,
-  decodeERC20Event,
+  decodeTokenEvent,
   default_wallet,
-  thruput_erc20_if,
+  thruput_token_if,
 } from "@thruputchain/client/contracts";
 import type { BitMap, Weight } from "@thruputchain/protocol";
 import type { Signer } from "@thruputchain/client/signers";
@@ -236,7 +236,7 @@ async function eventPagesBoundary(
   signal: AbortSignal,
 ) {
   const query = {
-    event: thruput_erc20_if.v0_1.events.TransferEvent,
+    event: thruput_token_if.v0_1.events.TransferEvent,
     addresses: [address],
     topics: { to: address },
     start: { order: "ascending", anchor: { kind: "atBeginning" } } as const,
@@ -251,7 +251,7 @@ async function eventPagesBoundary(
   const name: "TransferEvent" = page.events[0]!.name;
   const height: bigint = page.events[0]!.blockHeight;
   const rawQuery = {
-    filters: [thruput_erc20_if.v0_1.events.TransferEvent.filter(query)],
+    filters: [thruput_token_if.v0_1.events.TransferEvent.filter(query)],
     start: { order: "ascending", anchor: { kind: "atBeginning" } } as const,
   };
   const pages: AsyncIterable<import("@thruputchain/client").EventPage> =
@@ -270,7 +270,7 @@ async function eventPagesBoundary(
     topics: { to: 1n },
   });
   const mint = await client.getContractEvents({
-    event: thruput_erc20_if.v0_1.events.MintEvent,
+    event: thruput_token_if.v0_1.events.MintEvent,
     addresses: [address],
     start: { order: "ascending", anchor: { kind: "atBeginning" } },
   });
@@ -418,12 +418,12 @@ async function typedExecutionBoundary(
   gas: GasAmount,
   client: ThruputClient,
 ) {
-  const transfer = ERC20.v0_1.transfer.call({
+  const transfer = Token.v0_1.transfer.call({
     address,
     gasLimit: gas,
     args: { receiver: address, amount: 1n },
   });
-  const transferArgs: ERC20.v0_1.TransferArgs = ERC20.v0_1.transfer.decodeArgs(
+  const transferArgs: Token.v0_1.TransferArgs = Token.v0_1.transfer.decodeArgs(
     transfer.invocation.calldata,
   );
   const walletArgs: DefaultWallet.v0_1.ExecuteArgs =
@@ -433,15 +433,15 @@ async function typedExecutionBoundary(
         calls: [],
       }).calldata,
     );
-  const noArgs: void = ERC20.v0_1.getBalance.decodeArgs(new Uint8Array());
+  const noArgs: void = Token.v0_1.getBalance.decodeArgs(new Uint8Array());
   void [transferArgs, walletArgs, noArgs];
-  const token = getContract({ binding: ERC20.v0_1, address, client });
+  const token = getContract({ binding: Token.v0_1, address, client });
   const signal = new AbortController().signal;
   await token.getBalanceOf.view({ args: { addr: address }, signal });
   await client.getChainTip({ signal });
   const readKind: ReadErrorKind = classifyReadError(new Error(), { signal });
   void readKind;
-  const boundArgs: ERC20.v0_1.TransferArgs = token.transfer.decodeArgs(
+  const boundArgs: Token.v0_1.TransferArgs = token.transfer.decodeArgs(
     transfer.invocation.calldata,
   );
   token.transfer.call({
@@ -452,7 +452,7 @@ async function typedExecutionBoundary(
   // @ts-expect-error Decoded arguments must retain their original types.
   const invalidAmount: string = boundArgs.amount;
   void invalidAmount;
-  const balance = ERC20.v0_1.getBalanceOf.call({
+  const balance = Token.v0_1.getBalanceOf.call({
     address,
     gasLimit: gas,
     args: { addr: address },
@@ -470,7 +470,7 @@ async function typedExecutionBoundary(
   // @ts-expect-error The second call returns a bigint, not a string.
   const wrong: string = result.values[1];
   // @ts-expect-error Typed calls require the generated arguments.
-  ERC20.v0_1.transfer.call({ address, gasLimit: gas });
+  Token.v0_1.transfer.call({ address, gasLimit: gas });
   void values;
   void wrong;
 }
@@ -531,12 +531,12 @@ async function packageBoundaryTypecheck(
     { receiver: ContractAddress; amount: bigint },
     void,
     unknown
-  > = ERC20.v0_1.transfer;
+  > = Token.v0_1.transfer;
   const version = await client.getVersionInfo();
   const releaseVersion: string | undefined = version.releaseVersion;
   const bundleManifestDigest: string | undefined = version.bundleManifestDigest;
   void [releaseVersion, bundleManifestDigest];
-  const transferArgs: ERC20.v0_1.TransferArgs = {
+  const transferArgs: Token.v0_1.TransferArgs = {
     receiver: recipient,
     amount: 1n,
   };
@@ -546,41 +546,41 @@ async function packageBoundaryTypecheck(
     transferArgs,
   );
 
-  const balance = await ERC20.v0_1.getBalanceOf.view({
+  const balance = await Token.v0_1.getBalanceOf.view({
     client,
     address,
     args: { addr: recipient },
   });
   const outcome: ContractViewOutcome<bigint, unknown> =
-    await ERC20.v0_1.getBalanceOf.viewOutcome({
+    await Token.v0_1.getBalanceOf.viewOutcome({
       client,
       address,
       args: { addr: recipient },
     });
 
-  ERC20Metadata.v0_1.symbol.invocation(address, gasLimit);
-  thruput_erc20_if.v0_1.events.AllowanceChangeEvent.filter({
+  TokenMetadata.v0_1.symbol.invocation(address, gasLimit);
+  thruput_token_if.v0_1.events.AllowanceChangeEvent.filter({
     addresses: [address],
     topics: { owner: address },
   });
-  const transferTopics: thruput_erc20_if.v0_1.events.TransferEventFilter = {
+  const transferTopics: thruput_token_if.v0_1.events.TransferEventFilter = {
     to: { oneOf: [recipient] },
   };
-  thruput_erc20_if.v0_1.events.TransferEvent.filter({
+  thruput_token_if.v0_1.events.TransferEvent.filter({
     addresses: [address],
     topics: transferTopics,
   });
-  decodeERC20Event(event);
-  const mintTopics: thruput_erc20_if.v0_1.events.MintEventFilter = {
+  decodeTokenEvent(event);
+  const mintTopics: thruput_token_if.v0_1.events.MintEventFilter = {
     to: recipient,
   };
-  const deleteTopics: thruput_erc20_if.v0_1.events.AllowanceDeleteEventFilter =
+  const deleteTopics: thruput_token_if.v0_1.events.AllowanceDeleteEventFilter =
     { spender: recipient };
-  thruput_erc20_if.v0_1.events.MintEvent.filter({
+  thruput_token_if.v0_1.events.MintEvent.filter({
     addresses: [address],
     topics: mintTopics,
   });
-  thruput_erc20_if.v0_1.events.AllowanceDeleteEvent.filter({
+  thruput_token_if.v0_1.events.AllowanceDeleteEvent.filter({
     addresses: [address],
     topics: deleteTopics,
   });
@@ -819,8 +819,8 @@ import {
   type TokenReference,
 } from "@thruputchain/client";
 import {
-  ERC20Permit,
-  type thruput_erc20_permit_if,
+  TokenPermit,
+  type thruput_token_permit_if,
 } from "@thruputchain/client/contracts";
 import {
   contractAddress as grantAddress,
@@ -830,23 +830,23 @@ import {
 function grantBoundaryTypecheck(
   issuePermit: ContractMethod<
     void,
-    SignedToken<thruput_erc20_permit_if.v0_1.PermitGrant>,
+    SignedToken<thruput_token_permit_if.v0_1.PermitGrant>,
     never
   >,
 ) {
   const address = grantAddress(new Uint8Array(32));
   const options = { address, gasLimit: grantGas(1n) };
-  const permit = mintToken<thruput_erc20_permit_if.v0_1.PermitGrant>(address, {
+  const permit = mintToken<thruput_token_permit_if.v0_1.PermitGrant>(address, {
     spender: address,
     amount: 1n,
   });
-  ERC20Permit.v0_1.deleteAllowanceSigned.call({
+  TokenPermit.v0_1.deleteAllowanceSigned.call({
     ...options,
     // @ts-expect-error a named grant fits only its exact payload type
     args: { grant: permit },
   });
   const reference: TokenReference = returnedToken(issuePermit.call(options));
-  ERC20Permit.v0_1.transferFromSigned.call({
+  TokenPermit.v0_1.transferFromSigned.call({
     ...options,
     // @ts-expect-error a reference that lost its payload type is not unchecked
     args: { grant: reference, receiver: address, amount: 1n },

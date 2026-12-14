@@ -10,7 +10,7 @@ import {
   parseUnits,
   toBase58,
 } from "../src/index.js";
-import { ERC20 } from "../src/contracts/index.js";
+import { Token } from "../src/contracts/index.js";
 import { exampleCluster } from "./lib/cluster.js";
 
 const amount = parseUnits("0.0001", 7); // The native token has seven decimal places.
@@ -53,7 +53,7 @@ if (senderAirdrop.rawAmount < amount) {
   );
 }
 
-const transfer = ERC20.v0_1.transfer.invocation(
+const transfer = Token.v0_1.transfer.invocation(
   NATIVE_TOKEN_ADDRESS,
   callGasLimit,
   {
@@ -89,7 +89,7 @@ console.log({
 async function readNativeTokenBalance(
   address: typeof sender.address,
 ): Promise<bigint> {
-  const response = await ERC20.v0_1.getBalanceOf.view({
+  const response = await Token.v0_1.getBalanceOf.view({
     client: wallet,
     address: NATIVE_TOKEN_ADDRESS,
     caller: sender.address,

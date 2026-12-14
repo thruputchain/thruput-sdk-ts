@@ -17,7 +17,7 @@ import {
   ContractMethodEffect,
   ContractTypeKind,
 } from "@thruputchain/contract-spec";
-import { DefaultWallet, ERC20 } from "../contracts/index.js";
+import { DefaultWallet, Token } from "../contracts/index.js";
 import { getContract } from "./instance.js";
 import type { ThruputClient } from "../client.js";
 import type {
@@ -274,14 +274,14 @@ describe("contract argument decoding", () => {
   });
 
   it("returns undefined only for valid no-argument calldata", () => {
-    expect(ERC20.v0_1.getBalance.decodeArgs(new Uint8Array())).toBeUndefined();
-    expect(() => ERC20.v0_1.getBalance.decodeArgs(new Uint8Array([0]))).toThrow(
+    expect(Token.v0_1.getBalance.decodeArgs(new Uint8Array())).toBeUndefined();
+    expect(() => Token.v0_1.getBalance.decodeArgs(new Uint8Array([0]))).toThrow(
       expect.objectContaining({ code: "contractDecodeFailed" }),
     );
   });
 
   it("decodes generated compound wallet arguments through a bound descriptor", () => {
-    const transfer = ERC20.v0_1.transfer.invocation(address, gasAmount(100n), {
+    const transfer = Token.v0_1.transfer.invocation(address, gasAmount(100n), {
       receiver: caller,
       amount: 42n,
     });
@@ -316,7 +316,7 @@ describe("contract argument decoding", () => {
       mints: [],
       calls,
     });
-    expect(ERC20.v0_1.transfer.decodeArgs(transfer.calldata)).toEqual({
+    expect(Token.v0_1.transfer.decodeArgs(transfer.calldata)).toEqual({
       receiver: caller,
       amount: 42n,
     });

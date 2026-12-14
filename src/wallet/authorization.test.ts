@@ -30,9 +30,9 @@ import {
   type TokenReference,
 } from "../contract/index.js";
 import {
-  ERC20Permit,
-  thruput_erc20_permit_if,
-} from "../contracts/erc20_permit.js";
+  TokenPermit,
+  thruput_token_permit_if,
+} from "../contracts/token_permit.js";
 import type { recursive_type } from "../contracts/recursive_type.js";
 import { SignedOp } from "../contracts/signed_op.js";
 import { fixedBytes } from "@thruputchain/xdr";
@@ -91,7 +91,7 @@ function issue() {
 }
 
 function spend(grant: ReturnType<typeof returnedToken>) {
-  return ERC20Permit.v0_1.transferFromSigned.call({
+  return TokenPermit.v0_1.transferFromSigned.call({
     address: NATIVE_TOKEN_ADDRESS,
     gasLimit,
     args: { grant, receiver: target, amount: 1n },
@@ -287,9 +287,9 @@ describe("wallet call authorization", () => {
       v: ContractTypeKind.Named,
       named: {
         name: {
-          crate_name: contractSpecString("thruput-erc20-permit-if"),
+          crate_name: contractSpecString("thruput-token-permit-if"),
           major: contractSpecString("0.1"),
-          module_path: contractSpecString("thruput_erc20_permit_if"),
+          module_path: contractSpecString("thruput_token_permit_if"),
           declared: contractSpecString(declared),
         },
         args: [],
@@ -316,7 +316,7 @@ describe("wallet call authorization", () => {
     const transfer = (
       grant: AuthorizedCallArgs<{ grant: SignedToken<PermitGrant> }>["grant"],
     ) =>
-      ERC20Permit.v0_1.transferFromSigned.call({
+      TokenPermit.v0_1.transferFromSigned.call({
         address: NATIVE_TOKEN_ADDRESS,
         gasLimit,
         args: { grant, receiver: target, amount: 1n },
@@ -508,8 +508,8 @@ describe("wallet call authorization", () => {
   });
 });
 
-type PermitGrant = thruput_erc20_permit_if.v0_1.PermitGrant;
-type DeleteGrant = thruput_erc20_permit_if.v0_1.DeleteAllowanceGrant;
+type PermitGrant = thruput_token_permit_if.v0_1.PermitGrant;
+type DeleteGrant = thruput_token_permit_if.v0_1.DeleteAllowanceGrant;
 declare const issueGrant: ContractMethod<
   void,
   SignedToken<
@@ -553,14 +553,14 @@ export function authorizationTypeChecks() {
   const spend = (
     grant: AuthorizedCallArgs<{ grant: SignedToken<PermitGrant> }>["grant"],
   ) =>
-    ERC20Permit.v0_1.transferFromSigned.call({
+    TokenPermit.v0_1.transferFromSigned.call({
       ...options,
       args: { grant, receiver: target, amount: 1n },
     });
 
   // A returned token of a known type fits only that exact type.
   spend(returnedToken(permit));
-  ERC20Permit.v0_1.deleteAllowanceSigned.call({
+  TokenPermit.v0_1.deleteAllowanceSigned.call({
     ...options,
     // @ts-expect-error A PermitGrant token is not a DeleteAllowanceGrant.
     args: { grant: returnedToken(permit) },
@@ -595,7 +595,7 @@ export function authorizationTypeChecks() {
 
   // A minted payload is checked against the argument's type.
   spend(mintToken(target, { spender: target, amount: 1n }));
-  ERC20Permit.v0_1.deleteAllowanceSigned.call({
+  TokenPermit.v0_1.deleteAllowanceSigned.call({
     ...options,
     // @ts-expect-error `amount` is not part of a DeleteAllowanceGrant.
     args: { grant: mintToken(target, { spender: target, amount: 1n }) },
@@ -608,11 +608,11 @@ export function authorizationTypeChecks() {
   // an argument of exactly that type.
   const named = mintToken<PermitGrant>(target, { spender: target, amount: 1n });
   spend(named);
-  ERC20Permit.v0_1.increaseAllowanceSigned.call({
+  TokenPermit.v0_1.increaseAllowanceSigned.call({
     ...options,
     args: { grant: named },
   });
-  ERC20Permit.v0_1.deleteAllowanceSigned.call({
+  TokenPermit.v0_1.deleteAllowanceSigned.call({
     ...options,
     // @ts-expect-error A PermitGrant grant is not a DeleteAllowanceGrant.
     args: { grant: named },

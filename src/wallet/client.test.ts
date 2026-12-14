@@ -37,8 +37,8 @@ import {
   type WalletExecutionRequest,
 } from "./invocationAdapter.js";
 import { ed25519Of } from "../testing/signatures.js";
-import { ERC20 } from "../contracts/erc20.js";
-import { ERC20Permit } from "../contracts/erc20_permit.js";
+import { Token } from "../contracts/token.js";
+import { TokenPermit } from "../contracts/token_permit.js";
 import { SignedOp } from "../contracts/signed_op.js";
 import { mintToken, returnedToken } from "../contract/index.js";
 import { describeDefaultWalletRequests } from "../actions/public/decodeWalletRequests.js";
@@ -759,7 +759,7 @@ describe("wallet call authorization", () => {
   const gasLimit = gasAmount(1_000_000n);
   // A minted native-token permit, or a token that an earlier call returns.
   const spend = (grant?: ReturnType<typeof returnedToken>) =>
-    ERC20Permit.v0_1.transferFromSigned.call({
+    TokenPermit.v0_1.transferFromSigned.call({
       address: NATIVE_TOKEN_ADDRESS,
       gasLimit,
       args: {
@@ -851,7 +851,7 @@ describe("wallet call authorization", () => {
       },
     } as object;
     const transfer = () =>
-      ERC20.v0_1.transfer.call({
+      Token.v0_1.transfer.call({
         address: NATIVE_TOKEN_ADDRESS,
         gasLimit,
         args: { receiver: address, amount: 1n },

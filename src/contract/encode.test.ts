@@ -31,17 +31,17 @@ function specId(declared: string): ContractSpecId {
 
 const s = contractSpecString;
 
-const erc20Spec: ContractSpec = {
+const tokenSpec: ContractSpec = {
   interfaces: [
     {
-      name: s("ERC20"),
+      name: s("Token"),
       vers: s("0.1.0"),
       throws: [
         {
           selector: 0xb19947acb2fa14ffn,
           ty: {
             v: ContractTypeKind.Named,
-            named: { name: specId("ERC20Error"), args: [] },
+            named: { name: specId("TokenError"), args: [] },
           },
         },
       ],
@@ -74,7 +74,7 @@ const erc20Spec: ContractSpec = {
     {
       v: ContractTypeDefKind.TypeDefEnum,
       enum_def: {
-        name: specId("ERC20Error"),
+        name: specId("TokenError"),
         variants: [
           { name: s("AlreadyInitialized"), value: 1n },
           { name: s("MustBeContractOwner"), value: 2n },
@@ -87,7 +87,7 @@ const erc20Spec: ContractSpec = {
   events: [],
 };
 
-const erc20Codecs = buildNamedCodecs(erc20Spec.type_defs);
+const tokenCodecs = buildNamedCodecs(tokenSpec.type_defs);
 
 describe("encodeCalldata", () => {
   it("encodes transfer(address, u128) and decodes back", () => {
@@ -95,18 +95,18 @@ describe("encodeCalldata", () => {
     const amount = 1000n;
 
     const data = encodeCalldata(
-      erc20Spec,
-      "ERC20",
+      tokenSpec,
+      "Token",
       "transfer",
       [to, amount],
-      erc20Codecs,
+      tokenCodecs,
     );
     const decoded = decodeCalldata(
-      erc20Spec,
-      "ERC20",
+      tokenSpec,
+      "Token",
       "transfer",
       data,
-      erc20Codecs,
+      tokenCodecs,
     );
 
     expect(decoded.to).toEqual(to);
@@ -115,11 +115,11 @@ describe("encodeCalldata", () => {
 
   it("encodes get_balance() with no args", () => {
     const data = encodeCalldata(
-      erc20Spec,
-      "ERC20",
+      tokenSpec,
+      "Token",
       "get_balance",
       [],
-      erc20Codecs,
+      tokenCodecs,
     );
 
     expect(data).toBeInstanceOf(Uint8Array);
@@ -128,7 +128,7 @@ describe("encodeCalldata", () => {
 
   it("throws on wrong arg count", () => {
     expect(() =>
-      encodeCalldata(erc20Spec, "ERC20", "transfer", [], erc20Codecs),
+      encodeCalldata(tokenSpec, "Token", "transfer", [], tokenCodecs),
     ).toThrow('Expected 2 args for "transfer", got 0');
   });
 
@@ -140,19 +140,19 @@ describe("encodeCalldata", () => {
     });
 
     expect(() =>
-      encodeCalldata(erc20Spec, "ERC20", "transfer", args, erc20Codecs),
+      encodeCalldata(tokenSpec, "Token", "transfer", args, tokenCodecs),
     ).toThrow("Array requires own value at index 0");
   });
 
   it("throws on unknown method", () => {
     expect(() =>
-      encodeCalldata(erc20Spec, "ERC20", "nonexistent", [], erc20Codecs),
+      encodeCalldata(tokenSpec, "Token", "nonexistent", [], tokenCodecs),
     ).toThrow('Method "nonexistent" not found');
   });
 
   it("throws on unknown interface", () => {
     expect(() =>
-      encodeCalldata(erc20Spec, "Unknown", "transfer", [], erc20Codecs),
+      encodeCalldata(tokenSpec, "Unknown", "transfer", [], tokenCodecs),
     ).toThrow('Interface "Unknown" not found');
   });
 });
@@ -161,18 +161,18 @@ describe("decodeCalldata", () => {
   it("decodes get_balance_of(address) round-trip", () => {
     const addr = contractAddress(new Uint8Array(32).fill(0xcc));
     const data = encodeCalldata(
-      erc20Spec,
-      "ERC20",
+      tokenSpec,
+      "Token",
       "get_balance_of",
       [addr],
-      erc20Codecs,
+      tokenCodecs,
     );
     const decoded = decodeCalldata(
-      erc20Spec,
-      "ERC20",
+      tokenSpec,
+      "Token",
       "get_balance_of",
       data,
-      erc20Codecs,
+      tokenCodecs,
     );
 
     expect(decoded.addr).toEqual(addr);
@@ -180,18 +180,18 @@ describe("decodeCalldata", () => {
 
   it("decodes empty calldata for no-arg methods", () => {
     const data = encodeCalldata(
-      erc20Spec,
-      "ERC20",
+      tokenSpec,
+      "Token",
       "get_balance",
       [],
-      erc20Codecs,
+      tokenCodecs,
     );
     const decoded = decodeCalldata(
-      erc20Spec,
-      "ERC20",
+      tokenSpec,
+      "Token",
       "get_balance",
       data,
-      erc20Codecs,
+      tokenCodecs,
     );
 
     expect(decoded).toEqual({});
@@ -201,11 +201,11 @@ describe("decodeCalldata", () => {
     const to = contractAddress(new Uint8Array(32).fill(0xab));
     const amount = 1000n;
     const data = encodeCalldata(
-      erc20Spec,
-      "ERC20",
+      tokenSpec,
+      "Token",
       "transfer",
       [to, amount],
-      erc20Codecs,
+      tokenCodecs,
     );
 
     const padded = new Uint8Array(data.length + 5);
@@ -213,7 +213,7 @@ describe("decodeCalldata", () => {
     padded.set([0xff, 0xff, 0xff, 0xff, 0xff], data.length);
 
     expect(() =>
-      decodeCalldata(erc20Spec, "ERC20", "transfer", padded, erc20Codecs),
+      decodeCalldata(tokenSpec, "Token", "transfer", padded, tokenCodecs),
     ).toThrow("Trailing data");
   });
 });
@@ -450,11 +450,11 @@ describe("signed integer codecs", () => {
 
 describe("buildNamedCodecs", () => {
   it("generates a working codec for an enum type", () => {
-    const codecs = buildNamedCodecs(erc20Spec.type_defs);
+    const codecs = buildNamedCodecs(tokenSpec.type_defs);
 
-    expect(codecs[specIdKey(specId("ERC20Error"))]).toBeDefined();
+    expect(codecs[specIdKey(specId("TokenError"))]).toBeDefined();
 
-    const enumCodec = codecs[specIdKey(specId("ERC20Error"))];
+    const enumCodec = codecs[specIdKey(specId("TokenError"))];
     assert.isDefined(enumCodec);
     const w = new CxsWriter();
     enumCodec.encode(w, 3n);

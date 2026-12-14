@@ -77,7 +77,7 @@ Start a local node before running the Localnet examples:
 thruput node
 ```
 
-Read an ordinary account's native-token balance through the generated ERC-20
+Read an ordinary account's native-token balance through the generated Token
 binding. Supply its unprefixed, case-sensitive base58 public address; this read does not
 need a signer. Replace the example address below with the account to inspect:
 

@@ -39,7 +39,7 @@ export type ContractInstance<T> = {
  *
  * @example
  * ```ts
- * const token = getContract({ binding: ERC20.v0_1, address, client });
+ * const token = getContract({ binding: Token.v0_1, address, client });
  * const balance = await token.getBalanceOf.view({ args: { addr: owner }, signal });
  * ```
  */

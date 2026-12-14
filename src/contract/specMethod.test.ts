@@ -14,7 +14,7 @@ import {
   type AuthTokenNode,
 } from "@thruputchain/protocol";
 import { DefaultWallet, spec } from "../contracts/default_wallet.js";
-import { ERC20 } from "../contracts/erc20.js";
+import { Token } from "../contracts/token.js";
 import { createContractCallDecoder } from "./specMethod.js";
 import {
   decodeDefaultWalletRequests,
@@ -45,7 +45,7 @@ it("resolves interface exceptions in linear work rather than once per method", (
     spy.mockRestore();
   }
 });
-const child = ERC20.v0_1.transfer.call({
+const child = Token.v0_1.transfer.call({
   address,
   gasLimit: gasAmount(10000n),
   args: { receiver: address, amount: 10n },

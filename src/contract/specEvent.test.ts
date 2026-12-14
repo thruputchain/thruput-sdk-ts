@@ -2,20 +2,20 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { codec, deserialize } from "@thruputchain/contract-spec";
 import { CxsWriter } from "@thruputchain/protocol";
-import { thruput_erc20_if } from "../contracts/erc20.js";
+import { thruput_token_if } from "../contracts/token.js";
 import { createContractEventDecoder } from "./event.js";
 
 const spec = deserialize(
   new Uint8Array(
     readFileSync(
-      new URL("../../specs/contracts/erc20.spec.xdr", import.meta.url),
+      new URL("../../specs/contracts/token.spec.xdr", import.meta.url),
     ),
   ),
   codec.ContractSpec,
 );
-const transfer = thruput_erc20_if.v0_1.events.TransferEvent;
+const transfer = thruput_token_if.v0_1.events.TransferEvent;
 
-it("generic decoding agrees with the generated ERC20 binding", () => {
+it("generic decoding agrees with the generated Token binding", () => {
   const writer = new CxsWriter();
   writer.writeInt128(42n);
   const event = {

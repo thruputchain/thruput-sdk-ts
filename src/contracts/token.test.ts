@@ -16,33 +16,33 @@ import { createTransaction } from "../transaction/build.js";
 import { signTransaction } from "../transaction/sign.js";
 import { decodeCalldata } from "../contract/encode.js";
 import { buildNamedCodecs } from "../contract/codegen.js";
-import { ERC20, ERC20Metadata, spec } from "./erc20.js";
-import { decodeERC20Event, thruput_erc20_if } from "./index.js";
+import { Token, TokenMetadata, spec } from "./token.js";
+import { StandardToken, decodeTokenEvent, thruput_token_if } from "./index.js";
 
 const {
-  AllowanceChangeEvent: ERC20AllowanceChangeEvent,
-  AllowanceDeleteEvent: ERC20AllowanceDeleteEvent,
-  MintEvent: ERC20MintEvent,
-  TransferEvent: ERC20TransferEvent,
-} = thruput_erc20_if.v0_1.events;
+  AllowanceChangeEvent: TokenAllowanceChangeEvent,
+  AllowanceDeleteEvent: TokenAllowanceDeleteEvent,
+  MintEvent: TokenMintEvent,
+  TransferEvent: TokenTransferEvent,
+} = thruput_token_if.v0_1.events;
 
 const namedCodecs = buildNamedCodecs(spec.type_defs);
 
 const testNetworkHash = networkHash(sha256Hash(new Uint8Array(32).fill(0x5a)));
 
-describe("generated ERC20 events", () => {
+describe("generated Token events", () => {
   const token = contractAddress(new Uint8Array(32).fill(0x11));
   const account = contractAddress(new Uint8Array(32).fill(0x22));
   const other = contractAddress(new Uint8Array(32).fill(0x33));
 
-  // Signatures and wire layouts from thruput-erc20-if 0.1.68, independent
+  // Signatures and wire layouts from thruput-token-if 0.1.84, independent
   // of the generated descriptors so a stale binding cannot bless itself.
   const cases = [
     {
       name: "AllowanceChangeEvent",
-      descriptor: ERC20AllowanceChangeEvent,
+      descriptor: TokenAllowanceChangeEvent,
       signature:
-        "b607e0e1095d9b516d05fdb9ed63e6717aec2740bda162dd0d6336d4a19335f7",
+        "5d80d347d1afc1f9992a8f9f06db6d91398b58de1a7997341f381e9a138963ee",
       topics: [account, other],
       decodedTopics: { owner: account, spender: other },
       fields: { difference: -1000n },
@@ -50,9 +50,9 @@ describe("generated ERC20 events", () => {
     },
     {
       name: "AllowanceDeleteEvent",
-      descriptor: ERC20AllowanceDeleteEvent,
+      descriptor: TokenAllowanceDeleteEvent,
       signature:
-        "9384f33409fa51703bb4dc8d7f5b87e469840866bde189d8a263c7b3be110872",
+        "ce118d1a30f3a189d2a0e316ca49d855cc9b1dc0484465b2720b60e3cc007fac",
       topics: [account, other],
       decodedTopics: { owner: account, spender: other },
       fields: { removed: 1000n },
@@ -60,9 +60,9 @@ describe("generated ERC20 events", () => {
     },
     {
       name: "MintEvent",
-      descriptor: ERC20MintEvent,
+      descriptor: TokenMintEvent,
       signature:
-        "4e939db8b4598c749291f2b23802902094b3e6e5b0c4de6995429e25493287fc",
+        "91a7e6523035d36461152a35f3cb28799199d2832101e7769e521c3895fb1fed",
       topics: [account],
       decodedTopics: { to: account },
       fields: { amount: 1000n },
@@ -70,9 +70,9 @@ describe("generated ERC20 events", () => {
     },
     {
       name: "TransferEvent",
-      descriptor: ERC20TransferEvent,
+      descriptor: TokenTransferEvent,
       signature:
-        "5229153abd7aabc422c9e2217845f087f3819787d3d72375155f4c65f2089cce",
+        "a573b6e2ba82b03cbaa55f90736c34750bb227fd48e0380418fae66bb8830945",
       topics: [account, other],
       decodedTopics: { from: account, to: other },
       fields: { amount: 1000n },
@@ -99,7 +99,7 @@ describe("generated ERC20 events", () => {
 
     expect(testCase.descriptor.signature).toEqual(event.topics[0]);
     expect(testCase.descriptor.decode(event)).toEqual(decoded);
-    expect(decodeERC20Event(event)).toEqual(decoded);
+    expect(decodeTokenEvent(event)).toEqual(decoded);
     expect(
       testCase.descriptor.allFromReceipt(
         {
@@ -119,23 +119,23 @@ describe("generated ERC20 events", () => {
 
   it("builds named mint and allowance-delete topic filters", () => {
     expect(
-      ERC20MintEvent.filter({
+      TokenMintEvent.filter({
         addresses: [token],
         topics: { to: account },
       }),
     ).toEqual({
       addresses: [token],
-      topics: { topic0: [ERC20MintEvent.signature], topic1: [account] },
+      topics: { topic0: [TokenMintEvent.signature], topic1: [account] },
     });
     expect(
-      ERC20AllowanceDeleteEvent.filter({
+      TokenAllowanceDeleteEvent.filter({
         addresses: [token],
         topics: { owner: { oneOf: [account, other] } },
       }),
     ).toEqual({
       addresses: [token],
       topics: {
-        topic0: [ERC20AllowanceDeleteEvent.signature],
+        topic0: [TokenAllowanceDeleteEvent.signature],
         topic1: [account, other],
       },
     });
@@ -143,7 +143,7 @@ describe("generated ERC20 events", () => {
 
   it("returns null for unrelated event signatures", () => {
     expect(
-      decodeERC20Event({
+      decodeTokenEvent({
         topics: [new Uint8Array(32)],
         data: new Uint8Array(),
       }),
@@ -151,12 +151,12 @@ describe("generated ERC20 events", () => {
   });
 });
 
-describe("generated ERC20 contract bindings", () => {
+describe("generated Token contract bindings", () => {
   it("transfer() builds a valid invocation", () => {
     const token = contractAddress(new Uint8Array(32).fill(0x11));
     const recipient = contractAddress(new Uint8Array(32).fill(0x22));
 
-    const invocation = ERC20.v0_1.transfer.invocation(
+    const invocation = Token.v0_1.transfer.invocation(
       token,
       gasAmount(1_000_000n),
       {
@@ -171,7 +171,7 @@ describe("generated ERC20 contract bindings", () => {
 
     const decoded = decodeCalldata(
       spec,
-      "ERC20",
+      "Token",
       "transfer",
       invocation.calldata,
       namedCodecs,
@@ -182,7 +182,7 @@ describe("generated ERC20 contract bindings", () => {
 
   it("getBalance() builds a zero-arg invocation", () => {
     const token = contractAddress(new Uint8Array(32).fill(0x11));
-    const invocation = ERC20.v0_1.getBalance.invocation(
+    const invocation = Token.v0_1.getBalance.invocation(
       token,
       gasAmount(500_000n),
     );
@@ -193,7 +193,7 @@ describe("generated ERC20 contract bindings", () => {
 
   it("metadata symbol() builds a zero-arg invocation", () => {
     const token = contractAddress(new Uint8Array(32).fill(0x11));
-    const invocation = ERC20Metadata.v0_1.symbol.invocation(
+    const invocation = TokenMetadata.v0_1.symbol.invocation(
       token,
       gasAmount(500_000n),
     );
@@ -210,7 +210,7 @@ describe("generated ERC20 contract bindings", () => {
     const token = contractAddress(new Uint8Array(32).fill(0x11));
     const recipient = contractAddress(new Uint8Array(32).fill(0x22));
 
-    const invocation = ERC20.v0_1.transfer.invocation(
+    const invocation = Token.v0_1.transfer.invocation(
       token,
       gasAmount(1_000_000n),
       {
@@ -239,5 +239,18 @@ describe("generated ERC20 contract bindings", () => {
     );
     const hash = hashTransaction(signed.tx);
     expect(hash.length).toBe(32);
+  });
+});
+
+describe("standard token discovery", () => {
+  it("requires the core and metadata, regardless of optional extensions", () => {
+    expect(StandardToken.isSupported([true, true])).toBe(true);
+    expect(StandardToken.isSupported([true, false])).toBe(false);
+    expect(StandardToken.isSupported([false, true])).toBe(false);
+    expect(StandardToken.isSupported([true])).toBe(false);
+    expect(StandardToken.transfer).toBe(Token.v0_1.transfer);
+    expect(StandardToken.decimals).toBe(TokenMetadata.v0_1.decimals);
+    expect(StandardToken).not.toHaveProperty("mint");
+    expect(StandardToken).not.toHaveProperty("initialize");
   });
 });

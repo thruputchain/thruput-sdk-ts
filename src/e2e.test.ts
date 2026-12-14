@@ -35,7 +35,7 @@ import { buildNamedCodecs } from "./contract/codegen.js";
 import type { ContractSpec } from "./contract/spec.js";
 import { MockTransport } from "./transport/mock.js";
 import { createThruputClient } from "./client.js";
-import { ERC20 } from "./contracts/erc20.js";
+import { Token } from "./contracts/token.js";
 import { ed25519Of } from "./testing/signatures.js";
 
 /** A spec id for a type declared at the root of a `fixture` crate. */
@@ -50,17 +50,17 @@ function specId(declared: string): ContractSpecId {
 
 const s = contractSpecString;
 
-const erc20Spec: ContractSpec = {
+const tokenSpec: ContractSpec = {
   interfaces: [
     {
-      name: s("ERC20"),
+      name: s("Token"),
       vers: s("0.1.0"),
       throws: [
         {
           selector: 0xb19947acb2fa14ffn,
           ty: {
             v: ContractTypeKind.Named,
-            named: { name: specId("ERC20Error"), args: [] },
+            named: { name: specId("TokenError"), args: [] },
           },
         },
       ],
@@ -81,7 +81,7 @@ const erc20Spec: ContractSpec = {
     {
       v: ContractTypeDefKind.TypeDefEnum,
       enum_def: {
-        name: specId("ERC20Error"),
+        name: specId("TokenError"),
         variants: [
           { name: s("AlreadyInitialized"), value: 1n },
           { name: s("MustBeContractOwner"), value: 2n },
@@ -96,7 +96,7 @@ const erc20Spec: ContractSpec = {
 
 const testNetworkHash = networkHash(sha256Hash(new Uint8Array(32).fill(0x5a)));
 
-describe("end-to-end: build, sign, serialize an ERC20 transfer", () => {
+describe("end-to-end: build, sign, serialize a Token transfer", () => {
   it("round-trips a complete signed transaction", async () => {
     const secretKey = new Uint8Array(32);
     secretKey[0] = 0xde;
@@ -106,16 +106,16 @@ describe("end-to-end: build, sign, serialize an ERC20 transfer", () => {
     const tokenAddress = contractAddress(new Uint8Array(32).fill(0x11));
     const recipient = contractAddress(new Uint8Array(32).fill(0x22));
     const amount = 500n;
-    const namedCodecs = buildNamedCodecs(erc20Spec.type_defs);
+    const namedCodecs = buildNamedCodecs(tokenSpec.type_defs);
 
     const data = encodeCalldata(
-      erc20Spec,
-      "ERC20",
+      tokenSpec,
+      "Token",
       "transfer",
       [recipient, amount],
       namedCodecs,
     );
-    const entrypoint = await deriveEntrypointID("ERC20", "0.1.0", "transfer");
+    const entrypoint = await deriveEntrypointID("Token", "0.1.0", "transfer");
 
     const invocation = createInvocation({
       invoked_address: tokenAddress,
@@ -170,8 +170,8 @@ describe("end-to-end: build, sign, serialize an ERC20 transfer", () => {
 
     // Decode calldata from the restored transaction
     const decoded = decodeCalldata(
-      erc20Spec,
-      "ERC20",
+      tokenSpec,
+      "Token",
       "transfer",
       restored.tx.invocation.calldata,
       namedCodecs,
@@ -183,7 +183,7 @@ describe("end-to-end: build, sign, serialize an ERC20 transfer", () => {
     // no longer moves when the signature bytes do.
     const txHash = hashTransaction(signed.tx);
     expect(toHex(txHash)).toBe(
-      "b7c97dc9323aa4015e0e6068a0f518cbbb94bf82b9794a06adb65761e845aaa1",
+      "9357c0d733cb3ce0caa310d1bd4d962e6ad8baf47460290e9bf0883b49b15a2d",
     );
     const txHash2 = hashTransaction(restored.tx);
     expect(txHash2).toEqual(txHash);
@@ -191,7 +191,7 @@ describe("end-to-end: build, sign, serialize an ERC20 transfer", () => {
 });
 
 describe("end-to-end: full pipeline via MockTransport client", () => {
-  it("builds ERC20 transfer, sends, and retrieves receipt via client", async () => {
+  it("builds Token transfer, sends, and retrieves receipt via client", async () => {
     const transport = new MockTransport();
     const client = await createThruputClient({ transport });
 
@@ -199,10 +199,10 @@ describe("end-to-end: full pipeline via MockTransport client", () => {
     const initialTip = await client.getChainTip();
     expect(initialTip.blockHeight).toBe(0n);
 
-    // Build an ERC20 transfer invocation
+    // Build a Token transfer invocation
     const tokenAddress = contractAddress(new Uint8Array(32).fill(0xaa));
     const recipient = contractAddress(new Uint8Array(32).fill(0xbb));
-    const invocation = ERC20.v0_1.transfer.invocation(
+    const invocation = Token.v0_1.transfer.invocation(
       tokenAddress,
       gasAmount(500_000n),
       {

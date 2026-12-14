@@ -29,9 +29,9 @@ import {
 import { NativeRpcErrorCode } from "@thruputchain/client/transport";
 import {
   DefaultWallet,
-  ERC20,
-  decodeERC20Event,
-  thruput_erc20_if,
+  Token,
+  decodeTokenEvent,
+  thruput_token_if,
 } from "@thruputchain/client/contracts";
 import {
   ExecResult,
@@ -251,7 +251,7 @@ test("built SDK against a real local node", { timeout }, async (t) => {
         assert.deepEqual(airdrop.recipient, account.address);
       }
       const balance = (minStateBlockHeight, signal) =>
-        ERC20.v0_1.getBalanceOf.view({
+        Token.v0_1.getBalanceOf.view({
           client: wallet,
           address: NATIVE_TOKEN_ADDRESS,
           caller: sender.address,
@@ -269,7 +269,7 @@ test("built SDK against a real local node", { timeout }, async (t) => {
             {
               gasLimit: gasAmount(2_000_000n),
               invocations: [
-                ERC20.v0_1.transfer.invocation(
+                Token.v0_1.transfer.invocation(
                   NATIVE_TOKEN_ADDRESS,
                   gasAmount(500_000n),
                   {
@@ -277,7 +277,7 @@ test("built SDK against a real local node", { timeout }, async (t) => {
                     amount,
                   },
                 ),
-                ERC20.v0_1.getBalanceOf.invocation(
+                Token.v0_1.getBalanceOf.invocation(
                   NATIVE_TOKEN_ADDRESS,
                   gasAmount(500_000n),
                   {
@@ -304,7 +304,7 @@ test("built SDK against a real local node", { timeout }, async (t) => {
           });
           const values = DefaultWallet.v0_1.execute.decodeView(simulated).value;
           assert.equal(
-            ERC20.v0_1.getBalanceOf.decodeReturn(values[1]),
+            Token.v0_1.getBalanceOf.decodeReturn(values[1]),
             before.value + amount,
           );
           const { minStateBlockHeight, ...call } = root;
@@ -336,7 +336,7 @@ test("built SDK against a real local node", { timeout }, async (t) => {
       } = await wallet.executeCallsAndWait(
         {
           calls: [
-            ERC20.v0_1.transfer.call({
+            Token.v0_1.transfer.call({
               address: NATIVE_TOKEN_ADDRESS,
               gasLimit: gasAmount(500_000n),
               args: {
@@ -368,7 +368,7 @@ test("built SDK against a real local node", { timeout }, async (t) => {
         [new Uint8Array()],
       );
       const receiptEvent =
-        thruput_erc20_if.v0_1.events.TransferEvent.singleFromReceipt(receipt, {
+        thruput_token_if.v0_1.events.TransferEvent.singleFromReceipt(receipt, {
           address: NATIVE_TOKEN_ADDRESS,
         });
       assert.deepEqual(receiptEvent.topics, {
@@ -378,7 +378,7 @@ test("built SDK against a real local node", { timeout }, async (t) => {
       assert.equal(receiptEvent.fields.amount, amount);
       assert.ok(
         receipt.events.some(
-          (event) => decodeERC20Event(event)?.name === "TransferEvent",
+          (event) => decodeTokenEvent(event)?.name === "TransferEvent",
         ),
       );
       const freshnessDeadline = AbortSignal.timeout(receiptTimeoutMs);
@@ -401,7 +401,7 @@ test("built SDK against a real local node", { timeout }, async (t) => {
       assert.equal(after.value - before.value, amount);
       const snapshot = await client.readViews({
         calls: [sender, recipient].map(({ address }) =>
-          ERC20.v0_1.getBalanceOf.viewRequest({
+          Token.v0_1.getBalanceOf.viewRequest({
             address: NATIVE_TOKEN_ADDRESS,
             args: { addr: address },
           }),
@@ -443,7 +443,7 @@ test("built SDK against a real local node", { timeout }, async (t) => {
       const { receipt } = await wallet.executeCallsAndWait(
         {
           calls: [
-            ERC20.v0_1.transfer.call({
+            Token.v0_1.transfer.call({
               address: NATIVE_TOKEN_ADDRESS,
               gasLimit: gasAmount(500_000n),
               args: { receiver: recipient.address, amount },
@@ -455,7 +455,7 @@ test("built SDK against a real local node", { timeout }, async (t) => {
       );
       assert.equal(receipt.execution.result, "return");
       const event =
-        thruput_erc20_if.v0_1.events.TransferEvent.singleFromReceipt(receipt, {
+        thruput_token_if.v0_1.events.TransferEvent.singleFromReceipt(receipt, {
           address: NATIVE_TOKEN_ADDRESS,
         });
       assert.deepEqual(event.topics, {
@@ -475,7 +475,7 @@ test("built SDK against a real local node", { timeout }, async (t) => {
       // and encoded topic filtering through the real indexer.
       const query = {
         filters: [
-          thruput_erc20_if.v0_1.events.TransferEvent.filter({
+          thruput_token_if.v0_1.events.TransferEvent.filter({
             addresses: [NATIVE_TOKEN_ADDRESS],
             topics: { from: sender.address },
           }),
@@ -515,7 +515,7 @@ test("built SDK against a real local node", { timeout }, async (t) => {
       assert.equal(typeof identified.sequenceNumber, "number");
       assert.deepEqual(identified.event.address, NATIVE_TOKEN_ADDRESS);
       assert.deepEqual(
-        thruput_erc20_if.v0_1.events.TransferEvent.decode(identified.event),
+        thruput_token_if.v0_1.events.TransferEvent.decode(identified.event),
         {
           name: "TransferEvent",
           topics: { from: sender.address, to: recipient.address },
@@ -532,7 +532,7 @@ test("built SDK against a real local node", { timeout }, async (t) => {
       const { sender, recipient, amount, hash, receipt } = transfer;
       const wallet = createWalletClient({ client, account: sender });
       const secondAmount = 2_000n;
-      const call = ERC20.v0_1.transfer.call({
+      const call = Token.v0_1.transfer.call({
         address: NATIVE_TOKEN_ADDRESS,
         gasLimit: gasAmount(500_000n),
         args: { receiver: recipient.address, amount: secondAmount },
@@ -546,7 +546,7 @@ test("built SDK against a real local node", { timeout }, async (t) => {
         { timeoutMs: receiptTimeoutMs },
       );
       const query = {
-        event: thruput_erc20_if.v0_1.events.TransferEvent,
+        event: thruput_token_if.v0_1.events.TransferEvent,
         addresses: [NATIVE_TOKEN_ADDRESS],
         topics: { from: sender.address },
         start: {
@@ -586,7 +586,7 @@ test("built SDK against a real local node", { timeout }, async (t) => {
       assert.ok(next.nextCursor !== null);
 
       const rawQuery = {
-        filters: [thruput_erc20_if.v0_1.events.TransferEvent.filter(query)],
+        filters: [thruput_token_if.v0_1.events.TransferEvent.filter(query)],
         start: query.start,
         limit: 1,
       };
@@ -907,7 +907,7 @@ test(
     const fundedRecipient = freshAccount();
     const send = (wallet, receiver, amount) =>
       wallet.execute({
-        invocation: ERC20.v0_1.transfer.invocation(
+        invocation: Token.v0_1.transfer.invocation(
           NATIVE_TOKEN_ADDRESS,
           gasAmount(500_000n),
           { receiver, amount },

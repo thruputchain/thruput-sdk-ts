@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { contractAddress } from "@thruputchain/protocol";
 import { CxsWriter } from "@thruputchain/xdr";
-import { ERC20 } from "../../contracts/index.js";
+import { Token } from "../../contracts/index.js";
 import { testRpc } from "../../testing/nativeRpc.js";
 import { toHex0x } from "../hex.js";
 import { assertViewFreshness } from "../viewFreshness.js";
@@ -23,7 +23,7 @@ describe("native simulation freshness", () => {
         stateBlockHeight: String(height),
       }));
       const rpc = await testRpc({ request: request as never });
-      const result = await ERC20.v0_1.totalSupply.view({
+      const result = await Token.v0_1.totalSupply.view({
         client: rpc,
         address,
         minStateBlockHeight,
@@ -50,7 +50,7 @@ describe("native simulation freshness", () => {
       const request = vi.fn();
       const rpc = await testRpc({ request });
       await expect(
-        ERC20.v0_1.totalSupply.view({
+        Token.v0_1.totalSupply.view({
           client: rpc,
           address,
           minStateBlockHeight,
@@ -64,7 +64,7 @@ describe("native simulation freshness", () => {
       request: async () => ({ ...returned, stateBlockHeight: "4" }) as never,
     });
     await expect(
-      ERC20.v0_1.totalSupply.view({
+      Token.v0_1.totalSupply.view({
         client: rpc,
         address,
         minStateBlockHeight: 5n,

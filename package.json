@@ -75,6 +75,7 @@
   ],
   "scripts": {
     "build": "tsdown",
+    "prepare": "npm run build",
     "contracts:check": "./scripts/regenerate-contract-bindings.sh --check",
     "contracts:generate": "./scripts/regenerate-contract-bindings.sh",
     "test": "vitest run",
