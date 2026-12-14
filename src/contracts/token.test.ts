@@ -243,6 +243,19 @@ describe("generated Token contract bindings", () => {
 });
 
 describe("standard token discovery", () => {
+  it("encodes the native discovery entrypoint and ordered interface IDs", () => {
+    const address = contractAddress(new Uint8Array(32).fill(0x11));
+    const { request } = StandardToken.discoveryRequest(address);
+    // The node's generated supports_interfaces entrypoint, followed by
+    // the Rust SDK's Token and TokenMetadata interface IDs in CXS order.
+    expect(Buffer.from(request.entrypoint).toString("hex")).toBe(
+      "be365017a29548c0",
+    );
+    expect(Buffer.from(request.calldata).toString("hex")).toBe(
+      "02" + "27256e2d4fabc7b8" + "4980d0228ef6f367",
+    );
+  });
+
   it("requires the core and metadata, regardless of optional extensions", () => {
     expect(StandardToken.isSupported([true, true])).toBe(true);
     expect(StandardToken.isSupported([true, false])).toBe(false);
