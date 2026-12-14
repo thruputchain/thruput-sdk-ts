@@ -9,12 +9,12 @@ index 0fd0dc2..ba3e806 100644
 -    DeleteAllowanceGrant, DeleteAllowanceRequest, PermitGrant, PermitRequest,
 +    DeleteAllowanceGrant, DeleteAllowanceRequest, PermitGrant, PermitRequest, TokenPermitClient,
  };
- 
+
  /// What goes into a grant mint: `#[contract_type]` generates a preimage mirror
 @@ -43,6 +43,13 @@ pub enum WalletRequest {
      DeleteAllowance(DeleteAllowanceRequest) = 1,
  }
- 
+
 +#[contract_type]
 +pub struct NestedPermit {
 +    pub grant: Signed<PermitGrant>,
@@ -26,7 +26,7 @@ index 0fd0dc2..ba3e806 100644
  /// verification — those are
  /// [`SignedOpError`](thruput_signed_op::SignedOpError).
 @@ -72,6 +79,17 @@ pub struct PermitWallet {
- 
+
  #[contract(client = PermitWalletClient, throws = WalletError)]
  impl PermitWallet {
 +    /// Consume a wallet grant, then spend its child at the token.
