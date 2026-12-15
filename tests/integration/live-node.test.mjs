@@ -32,6 +32,7 @@ import {
   Token,
   decodeTokenEvent,
   thruput_token_if,
+  tokenDiscoveryRequest,
 } from "@thruputchain/client/contracts";
 import {
   ExecResult,
@@ -230,6 +231,25 @@ test("built SDK against a real local node", { timeout }, async (t) => {
     assert.ok(isThruputError(invalid.reason, "rpcError"));
     assert.equal(invalid.reason.context.code, NativeRpcErrorCode.InvalidParams);
   });
+
+  await t.test(
+    "discovers native token capabilities independently",
+    async () => {
+      const { results } = await client.readViews({
+        calls: [
+          tokenDiscoveryRequest(NATIVE_TOKEN_ADDRESS, [
+            "Token",
+            "TokenMint",
+            "TokenPermit",
+            "TokenMetadata",
+            "TokenBurn",
+          ]),
+        ],
+      });
+      assert.equal(results[0].kind, "return");
+      assert.deepEqual(results[0].value, [true, true, true, false, false]);
+    },
+  );
 
   await t.test(
     "funds pubkey wallets, transfers native tokens, and decodes receipt, event, and view",
