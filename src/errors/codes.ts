@@ -33,7 +33,8 @@ export interface RpcErrorFields {
 }
 
 /**
- * A native RPC error. Narrow on `kind` to read typed `data`. The kind
+ * A native RPC error. Narrow on `kind` to read typed `data`. When serialized
+ * to JSON, `data` uses the original RPC representation. The kind
  * `unrecognized` means the error was unknown, malformed, or contradicted the
  * request; `raw` keeps the complete original error.
  */

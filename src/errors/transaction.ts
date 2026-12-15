@@ -39,7 +39,7 @@ export type TransactionOutcome = (typeof transactionOutcomes)[number];
  * | `persistenceFailed` | The `onSigned` callback rejected, so the client did not submit. |
  * | `notDispatched` | This call did not send the request. With outcome `unknown`, an earlier call may have sent the same bytes. |
  * | `requestInvalid` | A local request or compatibility check failed before dispatch. |
- * | `nodeRejected` | The node answered `invalidParams`, `transactionInvalid`, or `transactionRejected`, or stopped a funding attempt. |
+ * | `nodeRejected` | The node reported `admission: "rejected"`, returned `invalidParams`, `transactionInvalid`, or `transactionRejected`, or stopped a funding attempt. |
  * | `submissionFailed` | Submission failed in a way that does not prove the node did not receive the transaction. |
  * | `disconnected` | A transient network or node failure: during submission, or the last read before the time budget ended. |
  * | `statusUnknown` | The time budget ended, and the node's last status was `unknown` or unsupported. |

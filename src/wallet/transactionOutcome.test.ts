@@ -26,6 +26,14 @@ const evidence = createSubmissionEvidence(
 );
 const hash = evidence.transactionHash;
 const rejections = {
+  backendUnavailable: [
+    -32050,
+    {
+      kind: "backendUnavailable",
+      admission: "rejected",
+      transactionHash: toBase58(hash),
+    },
+  ],
   invalidParams: [-32602, { kind: "invalidParams" }],
   transactionInvalid: [
     -32000,
@@ -41,6 +49,7 @@ const rejected = (kind: keyof typeof rejections) => {
   const error = nativeRpcError(
     rpcError(code, "rejected", data).context,
     "sendTransaction",
+    hash,
   );
   expect(error.context.kind).toBe(kind);
   return error;
@@ -190,45 +199,55 @@ describe("submitAndObserve reasons", () => {
   });
 
   it.each([
+    nativeRpcError(
+      rpcError(-32050, "unavailable", {
+        kind: "backendUnavailable",
+        admission: "unknown",
+      }).context,
+      "sendTransaction",
+      hash,
+    ),
+    nativeRpcError(
+      rpcError(-32050, "unavailable", rejections.backendUnavailable[1]).context,
+      "sendTransaction",
+      new Uint8Array(32),
+    ),
     new ThruputError("rpcRequestInvalid", "from a transport", {
       context: { path: "/params" },
     }),
     new ThruputError("rpcIncompatible", "from a transport", {
       context: { kind: "network" },
     }),
-  ])(
-    "keeps a local code that the client did not raise unknown: $code",
-    async (cause) => {
-      // A transport can send the request and then throw a local code, so the
-      // client observes the hash instead of reporting notSubmitted.
-      const receipt: TransactionReceipt = {
-        transactionHash: hash,
-        blockHeight: 1n,
-        events: [],
-        execution: { result: "return", returnData: new Uint8Array() },
-        gasUsed: 0n,
-      };
-      const result = await submitAndObserve(
-        { waitForTransactionReceipt: vi.fn(async () => receipt) },
-        evidence,
-        submit(cause),
-      );
-      expect(result.receipt).toBe(receipt);
-    },
-  );
+  ])("observes the hash without proof of rejection: $code", async (cause) => {
+    const receipt: TransactionReceipt = {
+      transactionHash: hash,
+      blockHeight: 1n,
+      events: [],
+      execution: { result: "return", returnData: new Uint8Array() },
+      gasUsed: 0n,
+    };
+    const result = await submitAndObserve(
+      { waitForTransactionReceipt: vi.fn(async () => receipt) },
+      evidence,
+      submit(cause),
+    );
+    expect(result.receipt).toBe(receipt);
+  });
 
   it.each([
     "invalidParams",
+    "backendUnavailable",
     "transactionInvalid",
     "transactionRejected",
   ] as const)(
     "keeps a node rejection (%s) unknown and does not observe",
     async (kind) => {
       const wait = vi.fn();
+      const cause = rejected(kind);
       const error = await submitAndObserve(
         { waitForTransactionReceipt: wait },
         evidence,
-        submit(rejected(kind)),
+        submit(cause),
       ).catch((e) => e);
       expectFacts(
         error,
@@ -237,7 +256,49 @@ describe("submitAndObserve reasons", () => {
         "nodeRejected",
       );
       expect(error.transaction.submission.transactionHash).toEqual(hash);
+      expect(error.cause).toBe(cause);
+      expect(error.message).toBe(
+        `Could not complete transaction ${toBase58(hash)}`,
+      );
       expect(wait).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    [-32001, "transactionRejected"],
+    [-32050, "backendUnavailable"],
+    [-32053, "overloaded"],
+  ] as const)(
+    "explains insufficient gas funds on rejection (%i, %s)",
+    async (code, kind) => {
+      const cause = nativeRpcError(
+        rpcError(code, "rejected", {
+          kind,
+          admission: "rejected",
+          transactionHash: toBase58(hash),
+          error: {
+            source: "scheduler",
+            code: 4,
+            name: "insufficientNativeTokens",
+          },
+        }).context,
+        "sendTransaction",
+        hash,
+      );
+      const error = await submitAndObserve(
+        client,
+        evidence,
+        submit(cause),
+      ).catch((e) => e);
+      expectFacts(
+        error,
+        "transactionOutcomeUnknown",
+        "unknown",
+        "nodeRejected",
+      );
+      expect(error.message).toContain("insufficient native tokens for gas");
+      expect(error.message).toContain(toBase58(hash));
+      expect(error.cause).toBe(cause);
     },
   );
 

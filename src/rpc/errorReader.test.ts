@@ -4,7 +4,7 @@ import vectors from "../../specs/test-vectors/pubkey_auth.json";
 import { fromHex0x, toHex0x } from "../actions/hex.js";
 import { toBase58 } from "../encoding.js";
 import { hashTransaction } from "../derivation/transactionHash.js";
-import { decodeRpcError } from "./errorReader.js";
+import { decodeRpcError, nativeRpcError } from "./errorReader.js";
 import { UnsupportedRpcValue } from "./codec.js";
 
 const bytes = fromHex0x("0x" + vectors.signing[0]!.signed_transaction_xdr);
@@ -119,6 +119,25 @@ const cases = [
 ] as const;
 
 describe("native error interpretation", () => {
+  it("serializes error data in wire format and keeps decoded fields typed", () => {
+    const data = {
+      kind: "backendUnavailable",
+      admission: "rejected",
+      transactionHash,
+      retryAfterMs: "500",
+    };
+    const error = nativeRpcError(
+      { code: -32050, rpcMessage: "unavailable", data, raw: undefined },
+      "sendTransaction",
+      hash,
+    );
+    expect(JSON.parse(JSON.stringify(error.context)).data).toEqual(data);
+    expect(error.context.data).toMatchObject({
+      transactionHash: hash,
+      retryAfterMs: 500n,
+    });
+  });
+
   it.each(cases)(
     "decodes %s error %i while retaining its entire raw object",
     (method, code, data) => {

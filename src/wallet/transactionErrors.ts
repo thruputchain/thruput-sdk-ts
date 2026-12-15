@@ -3,6 +3,7 @@ import { isThruputError, ThruputError } from "../errors/thruputError.js";
 import type { TransactionOutcomeUnknownContext } from "../errors/codes.js";
 import type { TransactionReason } from "../errors/transaction.js";
 import { classifyReadError } from "../transport/readError.js";
+import { isUnsupportedRpcValue } from "../rpc/unsupported.js";
 import { isLocalError } from "../rpc/localError.js";
 import type { SubmissionEvidence } from "../transaction/submissionEvidence.js";
 
@@ -36,20 +37,32 @@ export function transactionOutcomeUnknown(
   cause: unknown,
   context: TransactionOutcomeUnknownContext = {},
 ): ThruputError<"transactionOutcomeUnknown"> {
-  return new ThruputError(
-    "transactionOutcomeUnknown",
-    `Could not complete transaction ${toBase58(submission.transactionHash)}`,
-    {
-      context,
-      cause,
-      transaction: {
-        hash: submission.transactionHash,
-        outcome: "unknown",
-        reason,
-        submission,
-      },
+  const hash = toBase58(submission.transactionHash);
+  let message = `Could not complete transaction ${hash}`;
+  if (reason === "nodeRejected" && isThruputError(cause, "nativeRpcError")) {
+    const { data } = cause.context;
+    if (
+      data &&
+      "error" in data &&
+      data.admission === "rejected" &&
+      data.error &&
+      !isUnsupportedRpcValue(data.error) &&
+      data.error.source === "scheduler" &&
+      data.error.name === "insufficientNativeTokens"
+    ) {
+      message = `The node rejected this submission of transaction ${hash} because the sender has insufficient native tokens for gas.`;
+    }
+  }
+  return new ThruputError("transactionOutcomeUnknown", message, {
+    context,
+    cause,
+    transaction: {
+      hash: submission.transactionHash,
+      outcome: "unknown",
+      reason,
+      submission,
     },
-  );
+  });
 }
 
 /** Add the signed bytes, and an earlier submission failure, to an observation error. */
@@ -114,11 +127,16 @@ export function reasonBeforeDispatch(
 
 /** True when the node answered that it did not admit the transaction. */
 export function isNodeRejection(cause: unknown): boolean {
+  if (!isThruputError(cause, "nativeRpcError")) return false;
+  const { method, kind, data } = cause.context;
   return (
-    isThruputError(cause, "nativeRpcError") &&
-    (cause.context.kind === "invalidParams" ||
-      cause.context.kind === "transactionInvalid" ||
-      cause.context.kind === "transactionRejected")
+    kind === "invalidParams" ||
+    kind === "transactionInvalid" ||
+    kind === "transactionRejected" ||
+    (method === "sendTransaction" &&
+      data !== undefined &&
+      "admission" in data &&
+      data.admission === "rejected")
   );
 }
 
