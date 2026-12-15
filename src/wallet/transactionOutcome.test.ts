@@ -257,9 +257,36 @@ describe("submitAndObserve reasons", () => {
       );
       expect(error.transaction.submission.transactionHash).toEqual(hash);
       expect(error.cause).toBe(cause);
+      expect(error.message).toBe(
+        `Could not complete transaction ${toBase58(hash)}`,
+      );
       expect(wait).not.toHaveBeenCalled();
     },
   );
+
+  it("explains a scheduler rejection for insufficient gas funds", async () => {
+    const cause = nativeRpcError(
+      rpcError(-32001, "rejected", {
+        kind: "transactionRejected",
+        admission: "rejected",
+        transactionHash: toBase58(hash),
+        error: {
+          source: "scheduler",
+          code: 4,
+          name: "insufficientNativeTokens",
+        },
+      }).context,
+      "sendTransaction",
+      hash,
+    );
+    const error = await submitAndObserve(client, evidence, submit(cause)).catch(
+      (e) => e,
+    );
+    expectFacts(error, "transactionOutcomeUnknown", "unknown", "nodeRejected");
+    expect(error.message).toContain("insufficient native tokens for gas");
+    expect(error.message).toContain(toBase58(hash));
+    expect(error.cause).toBe(cause);
+  });
 
   it("never reads the code of an abort reason as proof of no dispatch", async () => {
     const controller = new AbortController();
