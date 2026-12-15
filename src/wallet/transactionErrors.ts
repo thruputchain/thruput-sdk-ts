@@ -42,7 +42,8 @@ export function transactionOutcomeUnknown(
   if (reason === "nodeRejected" && isThruputError(cause, "nativeRpcError")) {
     const { data } = cause.context;
     if (
-      data?.kind === "transactionRejected" &&
+      data &&
+      "error" in data &&
       data.admission === "rejected" &&
       data.error &&
       !isUnsupportedRpcValue(data.error) &&

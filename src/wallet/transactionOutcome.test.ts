@@ -264,29 +264,43 @@ describe("submitAndObserve reasons", () => {
     },
   );
 
-  it("explains a scheduler rejection for insufficient gas funds", async () => {
-    const cause = nativeRpcError(
-      rpcError(-32001, "rejected", {
-        kind: "transactionRejected",
-        admission: "rejected",
-        transactionHash: toBase58(hash),
-        error: {
-          source: "scheduler",
-          code: 4,
-          name: "insufficientNativeTokens",
-        },
-      }).context,
-      "sendTransaction",
-      hash,
-    );
-    const error = await submitAndObserve(client, evidence, submit(cause)).catch(
-      (e) => e,
-    );
-    expectFacts(error, "transactionOutcomeUnknown", "unknown", "nodeRejected");
-    expect(error.message).toContain("insufficient native tokens for gas");
-    expect(error.message).toContain(toBase58(hash));
-    expect(error.cause).toBe(cause);
-  });
+  it.each([
+    [-32001, "transactionRejected"],
+    [-32050, "backendUnavailable"],
+    [-32053, "overloaded"],
+  ] as const)(
+    "explains insufficient gas funds on rejection (%i, %s)",
+    async (code, kind) => {
+      const cause = nativeRpcError(
+        rpcError(code, "rejected", {
+          kind,
+          admission: "rejected",
+          transactionHash: toBase58(hash),
+          error: {
+            source: "scheduler",
+            code: 4,
+            name: "insufficientNativeTokens",
+          },
+        }).context,
+        "sendTransaction",
+        hash,
+      );
+      const error = await submitAndObserve(
+        client,
+        evidence,
+        submit(cause),
+      ).catch((e) => e);
+      expectFacts(
+        error,
+        "transactionOutcomeUnknown",
+        "unknown",
+        "nodeRejected",
+      );
+      expect(error.message).toContain("insufficient native tokens for gas");
+      expect(error.message).toContain(toBase58(hash));
+      expect(error.cause).toBe(cause);
+    },
+  );
 
   it("never reads the code of an abort reason as proof of no dispatch", async () => {
     const controller = new AbortController();
