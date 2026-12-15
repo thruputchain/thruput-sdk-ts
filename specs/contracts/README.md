@@ -48,8 +48,8 @@ hogd's `nightly-2026-05-01`:
   `thruput-token-if` and `thruput-token-permit-if` RV32 carriers at
   [SDK 0.67.1](https://github.com/thruputchain/thruput-sdk-rs/tree/666d90f131ceab1d57f2784a05d6b39cce2760d2).
   The first anchors Token, TokenMint, TokenAllowanceExpiry, TokenMetadata
-  and InterfaceDiscovery. StandardToken composes these bindings in the
-  client without introducing a separate wire interface.
+  and InterfaceDiscovery. The bindings are independent. A contract that
+  implements Token need not implement TokenMetadata.
 - `recursive_type.spec.xdr` is `example-contracts/recursive_type` at the same
   revision. Its bytes are unchanged from the previous pin.
 - `default_wallet.spec.xdr` is the wallet at

@@ -17,7 +17,11 @@ import { signTransaction } from "../transaction/sign.js";
 import { decodeCalldata } from "../contract/encode.js";
 import { buildNamedCodecs } from "../contract/codegen.js";
 import { Token, TokenMetadata, spec } from "./token.js";
-import { StandardToken, decodeTokenEvent, thruput_token_if } from "./index.js";
+import {
+  decodeTokenEvent,
+  thruput_token_if,
+  tokenDiscoveryRequest,
+} from "./index.js";
 
 const {
   AllowanceChangeEvent: TokenAllowanceChangeEvent,
@@ -242,10 +246,13 @@ describe("generated Token contract bindings", () => {
   });
 });
 
-describe("standard token discovery", () => {
+describe("token discovery", () => {
   it("encodes the native discovery entrypoint and ordered interface IDs", () => {
     const address = contractAddress(new Uint8Array(32).fill(0x11));
-    const { request } = StandardToken.discoveryRequest(address);
+    const { request } = tokenDiscoveryRequest(address, [
+      "Token",
+      "TokenMetadata",
+    ]);
     // The node's generated supports_interfaces entrypoint, followed by
     // the Rust SDK's Token and TokenMetadata interface IDs in CXS order.
     expect(Buffer.from(request.entrypoint).toString("hex")).toBe(
@@ -256,14 +263,14 @@ describe("standard token discovery", () => {
     );
   });
 
-  it("requires the core and metadata, regardless of optional extensions", () => {
-    expect(StandardToken.isSupported([true, true])).toBe(true);
-    expect(StandardToken.isSupported([true, false])).toBe(false);
-    expect(StandardToken.isSupported([false, true])).toBe(false);
-    expect(StandardToken.isSupported([true])).toBe(false);
-    expect(StandardToken.transfer).toBe(Token.v0_1.transfer);
-    expect(StandardToken.decimals).toBe(TokenMetadata.v0_1.decimals);
-    expect(StandardToken).not.toHaveProperty("mint");
-    expect(StandardToken).not.toHaveProperty("initialize");
+  it("can query Token without requiring metadata", () => {
+    const address = contractAddress(new Uint8Array(32).fill(0x11));
+    const { request } = tokenDiscoveryRequest(address, ["Token"]);
+    expect(Buffer.from(request.calldata).toString("hex")).toBe(
+      "0127256e2d4fabc7b8",
+    );
+    expect(Token.v0_1).not.toHaveProperty("mint");
+    expect(Token.v0_1).not.toHaveProperty("initialize");
+    expect(Token.v0_1).not.toHaveProperty("decimals");
   });
 });

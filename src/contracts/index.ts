@@ -53,4 +53,4 @@ export {
   thruput_token_permit_if,
   spec as TokenPermitSpec,
 } from "./token_permit.js";
-export { StandardToken } from "./standardToken.js";
+export { tokenDiscoveryRequest } from "./tokenDiscovery.js";
