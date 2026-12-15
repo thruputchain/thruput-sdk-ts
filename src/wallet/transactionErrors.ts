@@ -114,11 +114,16 @@ export function reasonBeforeDispatch(
 
 /** True when the node answered that it did not admit the transaction. */
 export function isNodeRejection(cause: unknown): boolean {
+  if (!isThruputError(cause, "nativeRpcError")) return false;
+  const { method, kind, data } = cause.context;
   return (
-    isThruputError(cause, "nativeRpcError") &&
-    (cause.context.kind === "invalidParams" ||
-      cause.context.kind === "transactionInvalid" ||
-      cause.context.kind === "transactionRejected")
+    kind === "invalidParams" ||
+    kind === "transactionInvalid" ||
+    kind === "transactionRejected" ||
+    (method === "sendTransaction" &&
+      data !== undefined &&
+      "admission" in data &&
+      data.admission === "rejected")
   );
 }
 
