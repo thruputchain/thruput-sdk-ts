@@ -127,6 +127,12 @@ export function nativeRpcError(
         ...(error.data === undefined ? {} : { data: error.data }),
       };
   const decoded = decodeRpcError(method, raw, expectedTransactionHash);
+  if (decoded.classification === "known") {
+    // Keep typed fields for callers, but use the wire encoding for JSON.
+    // Uint8Array alone cannot tell a base58 hash from a hex payload.
+    const wireData = raw.data;
+    Object.defineProperty(decoded.data, "toJSON", { value: () => wireData });
+  }
   return new ThruputError(
     "nativeRpcError",
     `${method}: ${error.rpcMessage} (RPC ${error.code})`,
