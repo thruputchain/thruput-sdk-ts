@@ -116,9 +116,37 @@ describe("contract codecs", () => {
     }
   });
 
+  it("enforces nested string limits in UTF-8 bytes in both directions", () => {
+    const codec = createContractCodec<[string]>(
+      createContractCodecContext([]),
+      {
+        v: ContractTypeKind.Tuple,
+        tuple: [{ v: ContractTypeKind.String, max_len: 5n }],
+      },
+    );
+    expect(codec.decode(codec.encode(["café"]))).toEqual(["café"]);
+    expect(() => codec.encode(["café!"])).toThrow();
+    const writer = new CxsWriter();
+    writer.writeString("café!", 6);
+    expect(() => codec.decode(writer.finish())).toThrow(
+      expect.objectContaining({ code: "contractDecodeFailed" }),
+    );
+  });
+
+  it("accepts only the empty string at a zero byte limit", () => {
+    const codec = createContractCodec<string>(createContractCodecContext([]), {
+      v: ContractTypeKind.String,
+      max_len: 0n,
+    });
+    expect(codec.decode(codec.encode(""))).toBe("");
+    expect(() => codec.encode("a")).toThrow();
+    expect(() => codec.decode(Uint8Array.of(1, 97))).toThrow();
+  });
+
   it("rejects malformed UTF-8 strings", () => {
     const codec = createContractCodec<string>(createContractCodecContext([]), {
       v: ContractTypeKind.String,
+      max_len: 0xffffffffn,
     });
 
     expect(() => codec.decode(Uint8Array.of(1, 0xff))).toThrow(
@@ -129,6 +157,7 @@ describe("contract codecs", () => {
   it("keeps a leading U+FEFF, which is part of the string", () => {
     const codec = createContractCodec<string>(createContractCodecContext([]), {
       v: ContractTypeKind.String,
+      max_len: 0xffffffffn,
     });
 
     expect(codec.decode(codec.encode("﻿Thruput"))).toBe("﻿Thruput");
@@ -137,6 +166,7 @@ describe("contract codecs", () => {
   it("rejects unpaired UTF-16 surrogates before string encoding", () => {
     const codec = createContractCodec<string>(createContractCodecContext([]), {
       v: ContractTypeKind.String,
+      max_len: 0xffffffffn,
     });
 
     expect(() => codec.encode("\ud800")).toThrow(
@@ -216,9 +246,12 @@ describe("contract codecs", () => {
     ],
     [
       "plain byte arrays",
-      { v: ContractTypeKind.Bytes },
+      {
+        v: ContractTypeKind.Vector,
+        vector: { element: { v: ContractTypeKind.U8 }, max_len: 2n },
+      },
       [1, 2],
-      "Expected Uint8Array for Bytes",
+      "Expected Uint8Array for U8 container",
     ],
     [
       "non-array vectors",
@@ -410,7 +443,6 @@ describe("shared decode work budget", () => {
 
   it("does not charge opaque bytes as individual values", () => {
     for (const type of [
-      { v: ContractTypeKind.Bytes },
       array({ v: ContractTypeKind.U8 }, 200_000n),
       {
         v: ContractTypeKind.Vector,

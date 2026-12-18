@@ -742,7 +742,7 @@ test("built SDK against a real local node", { timeout }, async (t) => {
       );
       assert.deepEqual(discovered.artifactSpec, {
         kind: "spec",
-        schemaVersion: 2,
+        schemaVersion: 3,
         spec,
       });
       const ping = defineContractEvent({

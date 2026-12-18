@@ -66,19 +66,21 @@ const ContractI64Codec = requireBigIntCodec("I64", Int64Codec);
 const ContractU32Codec = requireBigIntCodec("U32", Uint32Codec);
 const ContractI32Codec = requireBigIntCodec("I32", Int32Codec);
 
-const StringCodec: XdrCodec<string> = {
-  encode(w, val) {
-    assertWellFormedString(val);
-    w.writeString(val, 0xffffffff);
-  },
-  decode(r) {
-    // By default a TextDecoder drops a leading U+FEFF, which is part of the
-    // value: keep it, so decoding a string returns what was encoded.
-    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
-      r.readVarOpaque(0xffffffff),
-    );
-  },
-};
+function stringCodec(maxLen: number): XdrCodec<string> {
+  return {
+    encode(w, val) {
+      assertWellFormedString(val);
+      w.writeString(val, maxLen);
+    },
+    decode(r) {
+      // By default a TextDecoder drops a leading U+FEFF, which is part of the
+      // value: keep it, so decoding a string returns what was encoded.
+      return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+        r.readVarOpaque(maxLen),
+      );
+    },
+  };
+}
 
 interface ResolvedCodecCache {
   cacheableTypes: WeakSet<ContractType>;
@@ -287,6 +289,8 @@ function sameType(
   const sameList = (a: ContractType[], b: ContractType[]) =>
     a.length === b.length && a.every((type, index) => same(type, b[index]!));
   switch (produced.v) {
+    case ContractTypeKind.String:
+      return taken.v === produced.v && taken.max_len === produced.max_len;
     case ContractTypeKind.Named:
       return (
         taken.v === produced.v &&
@@ -409,10 +413,8 @@ function resolveUncachedCodec(
       return ContractBoolCodec as XdrCodec<unknown>;
     case ContractTypeKind.Void:
       return ContractVoidCodec as XdrCodec<unknown>;
-    case ContractTypeKind.Bytes:
-      return BytesCodec as XdrCodec<unknown>;
     case ContractTypeKind.String:
-      return StringCodec as XdrCodec<unknown>;
+      return stringCodec(Number(ty.max_len)) as XdrCodec<unknown>;
     case ContractTypeKind.Option:
       return OptionCodec(resolve(ty.option_inner)) as XdrCodec<unknown>;
     case ContractTypeKind.Vector:
