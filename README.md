@@ -31,8 +31,9 @@ Packages, remove that override from your `.npmrc`.
 
 ## Usage
 
-This checkout pins RPC wire format **14.8.0** and works with any 14.x endpoint. Block queries require a compatible
-RPC server and a node with the block-query index. RPC addresses, public keys,
+This checkout pins RPC wire format **14.9.0** and accepts 14.x endpoints.
+Block queries require a node with the block-query index. Block headers must
+include `outboundHash`, added in 14.9.0. RPC addresses, public keys,
 validator IDs and hashes use unprefixed, case-sensitive base58. Opaque payloads
 (including signed transactions, calldata, return data, storage keys, raw event
 topics) retain `0x`-prefixed hex. Cursors are opaque strings, preserved unchanged.
@@ -1123,14 +1124,10 @@ keys, network hashes and transaction hashes use case-sensitive, unprefixed
 base58. Transaction and signed-transaction XDR remain canonical `0x` hex,
 with binary signatures intact.
 
-Run on Linux with Node 24. CI installs the `thruput` CLI crate from crates.io and the public devnode
-artifact pinned in
-[`scripts/integration-versions.json`](scripts/integration-versions.json): CLI
-0.49.1, devnode 0.1.38-rc.2 and wire 14.8.0. CI qualification uses the crate-built
-CLI; it does not verify a packaged CLI bundle. Locally, install that CLI version
-with `cargo install thruput@0.49.1 --locked` or set `THRUPUT_CLI` to its
-executable. The harness installs the pinned devnode when no runtime override is
-supplied.
+Run on Linux with Node 24. See
+[`scripts/integration-versions.json`](scripts/integration-versions.json) for the
+CLI, devnode and wire format pins. The harness installs the pinned public
+devnode unless you supply a runtime override.
 
 While that file sets `cliSourceCommit`, no released CLI is qualified: CI builds
 the CLI from that commit of `thruputchain/thruput-tools` instead. To match it
@@ -1138,6 +1135,9 @@ locally, check that commit out, run
 `GROUNDHOG_SOURCE_COMMIT=<commit> cargo build --release --locked -p thruput`,
 and set `THRUPUT_CLI` to `target/release/thruput` and
 `THRUPUT_CLI_SOURCE_COMMIT` to the commit.
+
+Without a source pin, CI installs the CLI from crates.io. To match it locally,
+run `cargo install thruput@<version> --locked` with the pinned CLI version.
 
 ```sh
 npm run test:integration

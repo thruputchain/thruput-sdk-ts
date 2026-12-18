@@ -64,6 +64,7 @@ export type RpcBlockInfo = {
   configHash: RpcBase58_SHA256Hash;
   eventsHash: RpcBase58_SHA256Hash;
   networkHash: RpcBase58_SHA256Hash;
+  outboundHash: RpcBase58_SHA256Hash;
   prevBlockHash: RpcBase58_SHA256Hash;
   proposalTxsHash: RpcBase58_SHA256Hash;
   proposer: RpcBase58_ValidatorID;

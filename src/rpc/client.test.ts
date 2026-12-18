@@ -196,6 +196,7 @@ const wire: Record<RpcMethod, unknown> = {
     blockTimepoint: "12",
     configHash: base58,
     eventsHash: base58,
+    outboundHash: base58,
     networkHash: base58,
     prevBlockHash: base58,
     proposalTxsHash: base58,

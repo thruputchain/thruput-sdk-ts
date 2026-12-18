@@ -78,6 +78,7 @@ test(
         client.getBlockByHeight({ blockHeight: height }),
       );
       assert.equal(block.blockHeight, height);
+      assert.equal(block.outboundHash.byteLength, 32);
       if (height > 1n) {
         const parent = await client.getBlockByHeight({
           blockHeight: height - 1n,
