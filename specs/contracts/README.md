@@ -2,9 +2,8 @@
 
 These canonical `.spec.xdr` files are the complete inputs to
 `scripts/regenerate-contract-bindings.sh`. CI and publishing use the `thruput`
-CLI crate at the version pinned in `scripts/integration-versions.json`
-(currently 0.48.0, installed with `cargo install thruput@0.48.0 --locked`). Set
-`THRUPUT_CLI` to that executable when checking or regenerating bindings locally.
+CLI pinned in `scripts/integration-versions.json`. Set `THRUPUT_CLI` to that
+executable when checking or regenerating bindings locally.
 
 The generator nests each interface under its major and each named type, enum,
 and event under its spec id's crate and major. Every named type in these specs
@@ -13,7 +12,7 @@ declared name).
 
 | Input                     | Generated binding                 | SHA-256                                                            |
 | ------------------------- | --------------------------------- | ------------------------------------------------------------------ |
-| `erc20.spec.xdr`          | `src/contracts/erc20.ts`          | `2420c7d2526fd032d166829ad29762816f5fdc228456a76b6cbfe84ac8d075f1` |
+| `erc20.spec.xdr`          | `src/contracts/erc20.ts`          | `564779657e425fa0f510847ded395c71fe729878d2e594baa8897e31cbf2c49b` |
 | `recursive_type.spec.xdr` | `src/contracts/recursive_type.ts` | `b2636fcf050b864faf54da233306f283515dbaa82a6979abe8f12f89746d8983` |
 | `default_wallet.spec.xdr` | `src/contracts/default_wallet.ts` | `caa95a172d18edc80bca5f3d86629cfcc143b7fd30732daa3f041d6f5adc8409` |
 | `dev_wallet.spec.xdr`     | `src/contracts/dev_wallet.ts`     | `a48e5253d576cf73d85686746edbd7c361acc06a7b06d01f5946dc94703228d2` |
@@ -21,8 +20,20 @@ declared name).
 | `signed_op.spec.xdr`      | `src/contracts/signed_op.ts`      | `904c7165f6f3221e0271b3bb5287fd3f483fba5fff8d8224b6a3fb624409c37a` |
 | `erc20_permit.spec.xdr`   | `src/contracts/erc20_permit.ts`   | `40c042c19bdfe832f9913f047a58c5b3c1b2aff00e88fbe0ad7fec818adeb37b` |
 
-The specs are in the spec format that records generic types (contract spec
-schema 2). `signed_op.spec.xdr` was rebuilt for it, as below. The others carry
+Schema 3 records string limits in UTF-8 bytes. Only `erc20.spec.xdr` contains
+strings. To rebuild it with CLI `0.50.0-rc.1`, use a temporary checkout of
+thruput-sdk-rs `7d72bf41` (SDK `0.68.0-rc.3`).
+Add `thruput-erc20-metadata-if` as a path dependency of `thruput-erc20-if`.
+In its spec carrier, replace the `ERC20AllowanceExpiry` anchor with
+`thruput_erc20_metadata_if::ERC20Metadata`. For this build only, copy
+`fixtures/.cargo/contract.toml` to `.cargo/` and append the
+`[target.riscv32im-unknown-none-elf]` section from `fixtures/.cargo/config.toml`
+to `.cargo/config.toml` in that checkout. Run `thruput build -p thruput-erc20-if`
+at the SDK root. Use `target/thruput/thruput_erc20_if.spec.xdr` as
+`erc20.spec.xdr`. The name limit is 100 bytes and the symbol limit is 12 bytes.
+
+The other inputs retain their schema 2 encoding. `signed_op.spec.xdr` was
+rebuilt for generic types, as below. The others carry
 no generic type, so they were converted from their earlier pins: each named
 type gained an empty argument list, each definition an empty parameter list,
 and each signed token its payload type directly (`Opaque` where it named
@@ -36,9 +47,9 @@ none). A Counter rebuilt with the new SDK produces exactly the converted
   `op: Operation<Opaque>`. Rebuild it with the released CLI and SDK before
   this ships.
 
-Each spec was extracted with `thruput build` from CLI 0.39.0. The interfaces
-and `recursive_type` use the `nightly-2026-07-01` toolchain; the wallets use
-hogd's `nightly-2026-05-01`:
+The original specs were extracted with `thruput build` from CLI 0.39.0.
+The interfaces and `recursive_type` use the `nightly-2026-07-01` toolchain;
+the wallets use hogd's `nightly-2026-05-01`:
 
 - `signed_op.spec.xdr` is the SignedOp interface of `thruput-signed-op-if`
   0.1.68, built from that crate's rv32 spec carrier at

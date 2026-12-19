@@ -17,7 +17,7 @@ export const contractSpecCodecLimits: CodecLimits = {
 };
 
 /**
- * Schema-2 tooling limits, mirrored by tools' contract_spec/bounded.rs.
+ * Schema-3 tooling limits, mirrored by tools' contract_spec/bounded.rs.
  * Count collection entries and type nodes (tuple elements count in both).
  * Type depth starts at one. A named reference's type arguments are read, but
  * not its definition, so recursive named types end. This bounds the
@@ -65,10 +65,11 @@ export function preflightContractSpec(bytes: Uint8Array): void {
       case ContractTypeKind.I128:
       case ContractTypeKind.U256:
       case ContractTypeKind.I256:
-      case ContractTypeKind.String:
-      case ContractTypeKind.Bytes:
       case ContractTypeKind.Address:
       case ContractTypeKind.Opaque:
+        return;
+      case ContractTypeKind.String:
+        reader.readUint32();
         return;
       case ContractTypeKind.Option:
       case ContractTypeKind.SignedToken:

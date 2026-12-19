@@ -11,6 +11,7 @@ import {
 } from "@thruputchain/protocol";
 import { codec as specCodec } from "@thruputchain/contract-spec";
 import { readContractArtifactSpec } from "./artifact.js";
+import { preflightContractSpec } from "./specPreflight.js";
 
 const spec = new Uint8Array(
   readFileSync(
@@ -21,7 +22,7 @@ const spec = new Uint8Array(
 // size at 48.
 const headerBytes = 120;
 const codeSizeOffset = 44;
-function artifact(schema = 2, metadata = spec) {
+function artifact(schema = 3, metadata = spec) {
   const body = new XdrWriter();
   body.writeUint32(BigInt(schema));
   body.writeVarOpaque(metadata, metadata.length);
@@ -69,15 +70,14 @@ describe("authenticated embedded specs", () => {
     const result = inspect(artifact());
     expect(result).toEqual({
       kind: "spec",
-      schemaVersion: 2,
+      schemaVersion: 3,
       spec: deserialize(spec, specCodec.ContractSpec),
     });
   });
   it("preserves unsupported schemas and distinguishes absent specs", () => {
-    // Schema 1, the format before generic types, is preserved unread.
-    expect(inspect(artifact(1))).toEqual({
+    expect(inspect(artifact(2))).toEqual({
       kind: "unsupportedSchema",
-      schemaVersion: 1,
+      schemaVersion: 2,
       bytes: spec,
     });
     expect(inspect(withExtensions([]))).toEqual({ kind: "absent" });
@@ -86,6 +86,20 @@ describe("authenticated embedded specs", () => {
       schemaVersion: 0,
       bytes: new Uint8Array(),
     });
+  });
+  it("rejects retired byte descriptors and missing string limits in preflight", () => {
+    // One interface with one method, up to its return type.
+    const method = [1, 0, 0, 0, 1, 0, 0];
+    const noEffectTypesOrEvents = [0, 0, 0];
+    expect(() =>
+      inspect(artifact(3, words(...method, 9, ...noEffectTypesOrEvents))),
+    ).toThrow("Unknown contract spec type 9");
+    expect(() =>
+      preflightContractSpec(words(...method, 8, 5, ...noEffectTypesOrEvents)),
+    ).not.toThrow();
+    expect(() =>
+      preflightContractSpec(words(...method, 8, ...noEffectTypesOrEvents)),
+    ).toThrow("Invalid contract spec XDR");
   });
   it("reads v5, which ends after initial memory, as having no spec", () => {
     // A 128-byte v5 header with 4 bytes of code at offset 52, then the code.
@@ -118,7 +132,7 @@ describe("authenticated embedded specs", () => {
   });
   it("rejects malformed section bounds even when their hash matches", () => {
     expect(() => inspect(artifact().slice(0, -1))).toThrow();
-    expect(() => inspect(artifact(2, new Uint8Array()))).toThrow();
+    expect(() => inspect(artifact(3, new Uint8Array()))).toThrow();
     // Overflow the code size, then the initial-memory size that follows it.
     for (const offset of [codeSizeOffset, codeSizeOffset + 4]) {
       const overflow = artifact();
@@ -206,7 +220,7 @@ describe("authenticated embedded specs", () => {
     );
     expect(inspect(bytes)).toEqual({
       kind: "spec",
-      schemaVersion: 2,
+      schemaVersion: 3,
       spec: deserialize(counterSpec, specCodec.ContractSpec),
     });
   });

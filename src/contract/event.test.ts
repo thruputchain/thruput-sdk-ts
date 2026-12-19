@@ -18,6 +18,10 @@ const emitterB = contractAddress(new Uint8Array(32).fill(0xbb));
 const account = contractAddress(new Uint8Array(32).fill(0x22));
 const id = new Uint8Array(32).fill(0x33);
 const digest = new Uint8Array(32).fill(0x44);
+const byteVector = {
+  v: ContractTypeKind.Vector,
+  vector: { element: { v: ContractTypeKind.U8 }, max_len: 0xffffffffn },
+} as const;
 
 function definition(
   overrides: Partial<ContractEventDefinition<"Changed">> = {},
@@ -42,7 +46,10 @@ function definition(
     ],
     fields: [
       { name: "delta", type: { v: ContractTypeKind.I32 } },
-      { name: "memo", type: { v: ContractTypeKind.String } },
+      {
+        name: "memo",
+        type: { v: ContractTypeKind.String, max_len: 0xffffffffn },
+      },
     ],
     codecs: createContractCodecContext([]),
     ...overrides,
@@ -229,7 +236,7 @@ describe("contract event construction and decoding", () => {
     const descriptor = defineContractEvent(
       definition({
         topics: [],
-        fields: [{ name: "value", type: { v: ContractTypeKind.Bytes } }],
+        fields: [{ name: "value", type: byteVector }],
       }),
     );
     const data = new Uint8Array(Number(kMaxEventLength) - signature.length + 1);
@@ -358,7 +365,7 @@ describe("contract event filters", () => {
         topics: [
           {
             name: "digest",
-            type: { v: ContractTypeKind.Bytes },
+            type: byteVector,
             representation: "hash",
           },
         ],
@@ -574,12 +581,15 @@ describe("direct scalar topics (SDK sdk_rs#463 encoding)", () => {
     ).toThrow('expected "u64"');
   });
 
-  it.each([ContractTypeKind.String, ContractTypeKind.Bytes] as const)(
+  it.each([
+    { v: ContractTypeKind.String, max_len: 0xffffffffn },
+    byteVector,
+  ] as const)(
     "keeps variable-length topic type %s as an opaque, unfilterable hash",
-    (kind) => {
+    (type) => {
       const descriptor = defineContractEvent(
         definition({
-          topics: [{ name: "tag", type: { v: kind }, representation: "hash" }],
+          topics: [{ name: "tag", type, representation: "hash" }],
           fields: [],
         }),
       );

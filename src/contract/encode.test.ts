@@ -567,7 +567,10 @@ describe("buildNamedCodecs", () => {
                 v: ContractUnionCaseKind.UnionCaseStruct,
                 struct_fields: [
                   { name: s("code"), ty: { v: ContractTypeKind.U32 } },
-                  { name: s("msg"), ty: { v: ContractTypeKind.String } },
+                  {
+                    name: s("msg"),
+                    ty: { v: ContractTypeKind.String, max_len: 0xffffffffn },
+                  },
                 ],
               },
             },

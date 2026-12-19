@@ -60,7 +60,7 @@ export class MockTransport implements Transport {
         break;
       case "getVersionInfo":
         result = {
-          wireFormat: "14.4.0",
+          wireFormat: "14.9.0",
           implementation: "mock",
           supportedMethods: [...methods],
         };
@@ -210,6 +210,7 @@ export class MockTransport implements Transport {
                 txsHash: this.#blockHash(height),
                 storageHash: this.#blockHash(height),
                 eventsHash: this.#blockHash(height),
+                outboundHash: this.#blockHash(height),
                 configHash: this.#blockHash(height),
                 prevBlockHash: this.#blockHash(height - 1n),
                 proposalTxsHash: this.#blockHash(height),

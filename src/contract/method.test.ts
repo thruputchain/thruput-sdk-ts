@@ -363,15 +363,19 @@ describe("contract method decoding", () => {
   });
 
   it("decodes return and declared abort payloads beyond the former 1024-byte limit", () => {
+    const bytes = {
+      v: ContractTypeKind.Vector,
+      vector: { element: { v: ContractTypeKind.U8 }, max_len: 0xffffffffn },
+    } as const;
     const descriptor = defineContractMethod<void, Uint8Array, unknown>(
       definition({
         args: [],
-        returnType: { v: ContractTypeKind.Bytes },
+        returnType: bytes,
         throws: [
           {
             selector: 7n,
             name: "LargeFailure",
-            type: { v: ContractTypeKind.Bytes },
+            type: bytes,
           },
         ],
       }),
@@ -695,6 +699,32 @@ describe("contract method views", () => {
     });
     assumedAuth.source_address_claim.allowed_keys = bitMap(1n);
     expect(prepared.request.assumedAuth).toEqual(expected);
+  });
+
+  it("rejects oversized UTF-8 arguments before sending a view request", async () => {
+    const text = { v: ContractTypeKind.String, max_len: 5n } as const;
+    const echo = defineContractMethod<{ text: string }, string, never>(
+      definition({
+        args: [{ abiName: "text", publicName: "text", type: text }],
+        returnType: text,
+      }),
+    );
+    const client = clientReturning({
+      output: {
+        result: "return",
+        returnData: encode((writer) => writer.writeString("café", 5)),
+      },
+      stateBlockHeight: 1n,
+      gasUsed: 42n,
+      events,
+    });
+    await expect(
+      echo.view({ client, address, args: { text: "café!" } }),
+    ).rejects.toThrow(/exceeds max/);
+    expect(client.simulateInvocation).not.toHaveBeenCalled();
+    await expect(
+      echo.view({ client, address, args: { text: "café" } }),
+    ).resolves.toMatchObject({ value: "café" });
   });
 
   it("the ergonomic view resolves successful return metadata", async () => {

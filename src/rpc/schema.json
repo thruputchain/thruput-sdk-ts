@@ -351,6 +351,9 @@
         "networkHash": {
           "$ref": "#/components/schemas/Base58_SHA256Hash"
         },
+        "outboundHash": {
+          "$ref": "#/components/schemas/Base58_SHA256Hash"
+        },
         "prevBlockHash": {
           "$ref": "#/components/schemas/Base58_SHA256Hash"
         },
@@ -390,6 +393,7 @@
         "txsHash",
         "storageHash",
         "eventsHash",
+        "outboundHash",
         "prevBlockHash",
         "proposalTxsHash",
         "upgrades"
