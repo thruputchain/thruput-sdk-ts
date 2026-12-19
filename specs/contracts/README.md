@@ -2,8 +2,8 @@
 
 These canonical `.spec.xdr` files are the complete inputs to
 `scripts/regenerate-contract-bindings.sh`. CI and publishing use the `thruput`
-CLI pinned in `scripts/integration-versions.json`. Set
-`THRUPUT_CLI` to that executable when checking or regenerating bindings locally.
+CLI pinned in `scripts/integration-versions.json`. Set `THRUPUT_CLI` to that
+executable when checking or regenerating bindings locally.
 
 The generator nests each interface under its major and each named type, enum,
 and event under its spec id's crate and major. Every named type in these specs
@@ -21,11 +21,16 @@ declared name).
 | `erc20_permit.spec.xdr`   | `src/contracts/erc20_permit.ts`   | `40c042c19bdfe832f9913f047a58c5b3c1b2aff00e88fbe0ad7fec818adeb37b` |
 
 Schema 3 records string limits in UTF-8 bytes. Only `erc20.spec.xdr` contains
-strings. Rebuild it with thruput-tools `e9dfd15b` and SDK `7d72bf41`.
+strings. To rebuild it with CLI `0.50.0-rc.1`, use a temporary checkout of
+thruput-sdk-rs `7d72bf41` (SDK `0.68.0-rc.3`).
 Add `thruput-erc20-metadata-if` as a path dependency of `thruput-erc20-if`.
 In its spec carrier, replace the `ERC20AllowanceExpiry` anchor with
-`thruput_erc20_metadata_if::ERC20Metadata`. The name limit is 100 bytes and
-the symbol limit is 12 bytes.
+`thruput_erc20_metadata_if::ERC20Metadata`. For this build only, copy
+`fixtures/.cargo/contract.toml` to `.cargo/` and append the
+`[target.riscv32im-unknown-none-elf]` section from `fixtures/.cargo/config.toml`
+to `.cargo/config.toml` in that checkout. Run `thruput build -p thruput-erc20-if`
+at the SDK root. Use `target/thruput/thruput_erc20_if.spec.xdr` as
+`erc20.spec.xdr`. The name limit is 100 bytes and the symbol limit is 12 bytes.
 
 The other inputs retain their schema 2 encoding. `signed_op.spec.xdr` was
 rebuilt for generic types, as below. The others carry
@@ -42,9 +47,9 @@ none). A Counter rebuilt with the new SDK produces exactly the converted
   `op: Operation<Opaque>`. Rebuild it with the released CLI and SDK before
   this ships.
 
-The original specs were extracted with `thruput build` from CLI 0.39.0. The interfaces
-and `recursive_type` use the `nightly-2026-07-01` toolchain; the wallets use
-hogd's `nightly-2026-05-01`:
+The original specs were extracted with `thruput build` from CLI 0.39.0.
+The interfaces and `recursive_type` use the `nightly-2026-07-01` toolchain;
+the wallets use hogd's `nightly-2026-05-01`:
 
 - `signed_op.spec.xdr` is the SignedOp interface of `thruput-signed-op-if`
   0.1.68, built from that crate's rv32 spec carrier at

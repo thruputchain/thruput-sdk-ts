@@ -99,14 +99,26 @@ export async function createRpcClient(
   const required = [...(options.requiredMethods ?? [])];
   let discovery: RpcDiscovery;
   let configured = new Set<string>();
-  const requireMethods = (methods: readonly RpcMethod[]) => {
-    for (const method of methods)
-      if (!configured.has(method))
+  const checkMethods = (
+    methods: readonly RpcMethod[],
+    supported: ReadonlySet<string>,
+    wireFormat: string,
+  ) => {
+    for (const method of methods) {
+      if (!supported.has(method))
         throw rpcIncompatible(
           "method",
           `Endpoint does not advertise ${method}`,
         );
+      if (method === "getBlockByHeight" && Number(wireFormat.split(".")[1]) < 9)
+        throw rpcIncompatible(
+          "wireVersion",
+          `getBlockByHeight requires wire 14.9.0 or later for outboundHash, received ${wireFormat}`,
+        );
+    }
   };
+  const requireMethods = (methods: readonly RpcMethod[]) =>
+    checkMethods(methods, configured, discovery.version.wireFormat);
   const requestOnce = async (
     method: RpcMethod,
     params: Record<string, unknown>,
@@ -140,12 +152,11 @@ export async function createRpcClient(
         `Unsupported RPC wire format ${version.wireFormat}`,
       );
     const methods = new Set(version.supportedMethods);
-    for (const method of ["getVersionInfo", "getNetworkInfo", ...required])
-      if (!methods.has(method))
-        throw rpcIncompatible(
-          "method",
-          `Endpoint does not advertise ${method}`,
-        );
+    checkMethods(
+      ["getVersionInfo", "getNetworkInfo", ...required],
+      methods,
+      version.wireFormat,
+    );
     const network = await read("getNetworkInfo", control);
     const wanted = expected ?? discovery?.network.networkHash;
     if (wanted && !equal(wanted, network.networkHash))

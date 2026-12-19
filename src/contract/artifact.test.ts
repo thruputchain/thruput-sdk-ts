@@ -11,6 +11,7 @@ import {
 } from "@thruputchain/protocol";
 import { codec as specCodec } from "@thruputchain/contract-spec";
 import { readContractArtifactSpec } from "./artifact.js";
+import { preflightContractSpec } from "./specPreflight.js";
 
 const spec = new Uint8Array(
   readFileSync(
@@ -86,12 +87,19 @@ describe("authenticated embedded specs", () => {
       bytes: new Uint8Array(),
     });
   });
-  it("rejects retired byte descriptors and truncated string limits", () => {
+  it("rejects retired byte descriptors and missing string limits in preflight", () => {
+    // One interface with one method, up to its return type.
     const method = [1, 0, 0, 0, 1, 0, 0];
-    expect(() => inspect(artifact(3, words(...method, 9, 0, 0, 0)))).toThrow(
-      "Unknown contract spec type 9",
-    );
-    expect(() => inspect(artifact(3, words(...method, 8)))).toThrow();
+    const noEffectTypesOrEvents = [0, 0, 0];
+    expect(() =>
+      inspect(artifact(3, words(...method, 9, ...noEffectTypesOrEvents))),
+    ).toThrow("Unknown contract spec type 9");
+    expect(() =>
+      preflightContractSpec(words(...method, 8, 5, ...noEffectTypesOrEvents)),
+    ).not.toThrow();
+    expect(() =>
+      preflightContractSpec(words(...method, 8, ...noEffectTypesOrEvents)),
+    ).toThrow("Invalid contract spec XDR");
   });
   it("reads v5, which ends after initial memory, as having no spec", () => {
     // A 128-byte v5 header with 4 bytes of code at offset 52, then the code.

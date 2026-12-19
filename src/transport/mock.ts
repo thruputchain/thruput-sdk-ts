@@ -60,7 +60,7 @@ export class MockTransport implements Transport {
         break;
       case "getVersionInfo":
         result = {
-          wireFormat: "14.4.0",
+          wireFormat: "14.9.0",
           implementation: "mock",
           supportedMethods: [...methods],
         };

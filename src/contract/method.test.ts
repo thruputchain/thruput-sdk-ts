@@ -712,7 +712,7 @@ describe("contract method views", () => {
     const client = clientReturning({
       output: {
         result: "return",
-        returnData: encode((w) => w.writeString("café", 5)),
+        returnData: encode((writer) => writer.writeString("café", 5)),
       },
       stateBlockHeight: 1n,
       gasUsed: 42n,

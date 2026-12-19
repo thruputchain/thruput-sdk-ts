@@ -111,7 +111,7 @@ const wire: Record<RpcMethod, unknown> = {
   },
   getContractArtifact: { hash: hashText, contractXdr: "0x0000000300000000" },
   getVersionInfo: {
-    wireFormat: "14.0.0",
+    wireFormat: "14.9.0",
     implementation: "test",
     supportedMethods: spec.methods.map((m) => m.name),
   },
@@ -489,6 +489,38 @@ describe("native RPC client", () => {
         false,
       );
     }
+  });
+  it("requires wire 14.9 only for block headers, before dispatch", async () => {
+    const endpoint = server({
+      getVersionInfo: {
+        ...(wire.getVersionInfo as object),
+        wireFormat: "14.8.0",
+      },
+    });
+    const incompatible = {
+      code: "rpcIncompatible",
+      context: { kind: "wireVersion" },
+    };
+    await expect(
+      createRpcClient({
+        transport: endpoint.transport,
+        requiredMethods: ["getBlockByHeight"],
+      }),
+    ).rejects.toMatchObject(incompatible);
+    const client = await createRpcClient({ transport: endpoint.transport });
+    expect((await client.getChainTip()).blockHeight).toBe(5n);
+    await expect(
+      client.getBlockByHeight({ blockHeight: 5n }),
+    ).rejects.toMatchObject(incompatible);
+    expect(
+      endpoint.calls.some(({ method }) => method === "getBlockByHeight"),
+    ).toBe(false);
+
+    endpoint.results.getVersionInfo = wire.getVersionInfo;
+    await client.refreshDiscovery();
+    expect(
+      (await client.getBlockByHeight({ blockHeight: 5n }))?.outboundHash,
+    ).toEqual(address);
   });
   it("omits unconfigured optional operations and preserves an atomic discovery snapshot", async () => {
     const endpoint = server({

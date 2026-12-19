@@ -116,6 +116,13 @@ describe("contract codecs", () => {
     }
   });
 
+  it("rejects legacy JavaScript bindings without a string byte limit", () => {
+    const legacy = { v: ContractTypeKind.String } as ContractType;
+    expect(() =>
+      createContractCodec(createContractCodecContext([]), legacy),
+    ).toThrow("Regenerate the contract bindings");
+  });
+
   it("enforces nested string limits in UTF-8 bytes in both directions", () => {
     const codec = createContractCodec<[string]>(
       createContractCodecContext([]),

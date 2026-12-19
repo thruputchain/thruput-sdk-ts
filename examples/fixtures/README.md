@@ -2,7 +2,7 @@
 
 `counter.rv32a` is an RV32 v7 artifact with an embedded schema 3 spec.
 Build the `contracts/counter/src` sources from thruput-examples `0deb185`
-in a `counter` scaffold from thruput-tools `e9dfd15b`. Declare an empty
+in a `counter` scaffold from CLI `0.50.0-rc.1`. Declare an empty
 `remote` feature for the example and run `thruput build`.
 
 - Artifact SHA-256: `92f1cbcb67eb9ada87bcd3a70474cdfb29f5ff28c09bd23ec3b381b52b817de0`.

@@ -32,9 +32,12 @@ Packages, remove that override from your `.npmrc`.
 ## Usage
 
 This checkout pins RPC wire format **14.9.0** and accepts 14.x endpoints.
-Block queries require a node with the block-query index. Block headers must
-include `outboundHash`, added in 14.9.0. RPC addresses, public keys,
-validator IDs and hashes use unprefixed, case-sensitive base58. Opaque payloads
+Block queries require a node with the block-query index. `getBlockByHeight`
+requires wire 14.9.0 or later for `outboundHash`. On older 14.x endpoints,
+the SDK rejects this method with `rpcIncompatible` before sending the request.
+
+RPC addresses, public keys, validator IDs and hashes use unprefixed,
+case-sensitive base58. Opaque payloads
 (including signed transactions, calldata, return data, storage keys, raw event
 topics) retain `0x`-prefixed hex. Cursors are opaque strings, preserved unchanged.
 Methods accept and return

@@ -66,18 +66,20 @@ const ContractI64Codec = requireBigIntCodec("I64", Int64Codec);
 const ContractU32Codec = requireBigIntCodec("U32", Uint32Codec);
 const ContractI32Codec = requireBigIntCodec("I32", Int32Codec);
 
-function stringCodec(maxLen: number): XdrCodec<string> {
+function stringCodec(limit: bigint): XdrCodec<string> {
+  if (typeof limit !== "bigint" || limit < 0n || limit > 0xffffffffn) {
+    throw new TypeError(
+      "Invalid or missing string max_len. Regenerate the contract bindings.",
+    );
+  }
+  const maxLen = Number(limit);
   return {
-    encode(w, val) {
-      assertWellFormedString(val);
-      w.writeString(val, maxLen);
+    encode(writer, value) {
+      assertWellFormedString(value);
+      writer.writeString(value, maxLen);
     },
-    decode(r) {
-      // By default a TextDecoder drops a leading U+FEFF, which is part of the
-      // value: keep it, so decoding a string returns what was encoded.
-      return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
-        r.readVarOpaque(maxLen),
-      );
+    decode(reader) {
+      return reader.readString(maxLen);
     },
   };
 }
@@ -414,7 +416,7 @@ function resolveUncachedCodec(
     case ContractTypeKind.Void:
       return ContractVoidCodec as XdrCodec<unknown>;
     case ContractTypeKind.String:
-      return stringCodec(Number(ty.max_len)) as XdrCodec<unknown>;
+      return stringCodec(ty.max_len) as XdrCodec<unknown>;
     case ContractTypeKind.Option:
       return OptionCodec(resolve(ty.option_inner)) as XdrCodec<unknown>;
     case ContractTypeKind.Vector:
