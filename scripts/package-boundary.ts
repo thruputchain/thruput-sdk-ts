@@ -184,11 +184,15 @@ import {
   ERC20Metadata,
   InterfaceDiscovery,
   Nft,
+  type NftEvent,
   Token,
   TokenBalanceCleanup,
+  type TokenEvent,
   DefaultWallet,
   DevWallet,
   decodeERC20Event,
+  decodeNftEvent,
+  decodeTokenEvent,
   default_wallet,
   thruput_erc20_if,
 } from "@thruputchain/client/contracts";
@@ -586,6 +590,9 @@ async function packageBoundaryTypecheck(
     topics: transferTopics,
   });
   decodeERC20Event(event);
+  const tokenEvent: TokenEvent | null = decodeTokenEvent(event);
+  const nftEvent: NftEvent | null = decodeNftEvent(event);
+  void [tokenEvent, nftEvent];
   const mintTopics: thruput_erc20_if.v0_1.events.MintEventFilter = {
     to: recipient,
   };
@@ -835,7 +842,9 @@ import {
 } from "@thruputchain/client";
 import {
   ERC20Permit,
+  TokenPermit,
   type thruput_erc20_permit_if,
+  type thruput_token_permit_if,
 } from "@thruputchain/client/contracts";
 import {
   contractAddress as grantAddress,
@@ -854,6 +863,14 @@ function grantBoundaryTypecheck(
   const permit = mintToken<thruput_erc20_permit_if.v0_1.PermitGrant>(address, {
     spender: address,
     amount: 1n,
+  });
+  const tokenPermit = mintToken<thruput_token_permit_if.v0_1.PermitGrant>(
+    address,
+    { spender: address, amount: 1n },
+  );
+  TokenPermit.v0_1.transferFromSigned.call({
+    ...options,
+    args: { grant: tokenPermit, receiver: address, amount: 1n },
   });
   ERC20Permit.v0_1.deleteAllowanceSigned.call({
     ...options,
