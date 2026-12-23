@@ -17,15 +17,15 @@ const receiver = contractAddress(new Uint8Array(32).fill(2));
 it("sends the same transfer arguments to distinct published entrypoints", () => {
   const gas = gasAmount(100_000n);
   const args = { receiver, amount: 123n };
-  const legacy = ERC20.v0_1.transfer.invocation(address, gas, args);
+  const erc20 = ERC20.v0_1.transfer.invocation(address, gas, args);
   const token = Token.v0_1.transfer.invocation(address, gas, args);
-  expect(Buffer.from(legacy.entrypoint).toString("hex")).toBe(
+  expect(Buffer.from(erc20.entrypoint).toString("hex")).toBe(
     "63285b3523f9dc3f",
   );
   expect(Buffer.from(token.entrypoint).toString("hex")).toBe(
     "0d6f079f53749760",
   );
-  expect(token.calldata).toEqual(legacy.calldata);
+  expect(token.calldata).toEqual(erc20.calldata);
   expect(Token.v0_1.transfer.decodeArgs(token.calldata)).toEqual(args);
 });
 
