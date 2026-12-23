@@ -1,17 +1,11 @@
-import { sha256 } from "@noble/hashes/sha2.js";
-import {
-  codec,
-  deserialize,
-  serialize,
-  type Transaction,
-} from "@thruputchain/protocol";
-import { bytesEqual } from "../../contract/event.js";
+import type { Transaction } from "@thruputchain/protocol";
 import {
   contractVerificationFailed,
   errorText,
 } from "../../contract/errors.js";
 import type { RpcClient } from "../../rpc/client.js";
 import { UnsupportedRpcValue } from "../../rpc/codec.js";
+import { verifyTransactionInput } from "../../rpc/verifyTransactionInput.js";
 import type { TransportRequestOptions } from "../../transport/types.js";
 
 /** Canonical retained input verified against the requested public transaction hash. */
@@ -45,24 +39,7 @@ export async function readTransactionInput(
   if (result instanceof UnsupportedRpcValue || result.status === "unavailable")
     return result;
   try {
-    if (result.transactionXdr.length > 4 * 1024 * 1024)
-      throw new Error("Transaction input exceeds 4 MiB");
-    if (
-      !bytesEqual(result.transactionHash, hash) ||
-      !bytesEqual(sha256(result.transactionXdr), hash)
-    ) {
-      throw new Error("Retained transaction input hash mismatch");
-    }
-    const transaction = deserialize(result.transactionXdr, codec.Transaction);
-    if (
-      !bytesEqual(
-        serialize(transaction, codec.Transaction),
-        result.transactionXdr,
-      )
-    ) {
-      throw new Error("Noncanonical Transaction XDR");
-    }
-    return { ...result, transaction };
+    return { ...result, transaction: verifyTransactionInput(result, hash) };
   } catch (cause) {
     throw contractVerificationFailed(
       errorText(cause) ?? "Invalid transaction input",

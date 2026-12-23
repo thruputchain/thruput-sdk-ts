@@ -2,6 +2,7 @@ import { codec, deserialize } from "@thruputchain/protocol";
 import { hashTransaction } from "../derivation/transactionHash.js";
 import { isThruputError, ThruputError } from "../errors/thruputError.js";
 import { nativeRpcError } from "./errorReader.js";
+import { verifyTransactionInput } from "./verifyTransactionInput.js";
 import { markLocalError } from "./localError.js";
 import { toHex0x } from "../actions/hex.js";
 import type { Transport, TransportRequestOptions } from "../transport/types.js";
@@ -368,13 +369,14 @@ function checkResult(
     const { receipt, input: retained } = value as RpcResults["getTransaction"];
     const hash = input.transactionHash as Uint8Array;
     if (receipt && !equal(receipt.transactionHash, hash)) invalid();
-    if (
-      "status" in retained &&
-      retained.status === "available" &&
-      (!equal(retained.transactionHash, hash) ||
-        (receipt && receipt.blockHeight !== retained.blockHeight))
-    )
-      invalid();
+    if ("status" in retained && retained.status === "available") {
+      if (receipt && receipt.blockHeight !== retained.blockHeight) invalid();
+      try {
+        verifyTransactionInput(retained, hash);
+      } catch {
+        invalid();
+      }
+    }
   }
   if (
     (method === "getTransactionReceipt" &&

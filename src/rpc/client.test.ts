@@ -1,6 +1,7 @@
 import { Buffer } from "node:buffer";
 import { describe, expect, it, vi } from "vitest";
 import Ajv from "ajv";
+import { sha256 } from "@noble/hashes/sha2.js";
 import { codec, deserialize } from "@thruputchain/protocol";
 import spec from "../../specs/native-openrpc.json";
 import vectors from "../../specs/test-vectors/pubkey_auth.json";
@@ -612,19 +613,33 @@ describe("native RPC client", () => {
       expect(classifyReadError(error)).toBe("transient");
     },
   );
-  it("rejects mismatched hashes and heights in a combined transaction read", async () => {
+  it("checks both hashes, the body and the height in a combined read", async () => {
     const endpoint = server();
     const client = await createRpcClient({ transport: endpoint.transport });
     const input = {
       status: "available",
       transactionHash: hashText,
-      transactionXdr: "0x01",
+      transactionXdr: `0x${vectors.signing[0]!.transaction_xdr}`,
       blockHeight: receipt.blockHeight,
     };
+    endpoint.results.getTransaction = { receipt, input };
+    await expect(
+      client.getTransaction({ transactionHash: hash }),
+    ).resolves.toMatchObject({
+      receipt: { transactionHash: hash },
+      input: { transactionXdr: fromHex0x(input.transactionXdr) },
+    });
     for (const result of [
       { receipt: { ...receipt, transactionHash: base58 }, input },
       { receipt: null, input: { ...input, transactionHash: base58 } },
       { receipt, input: { ...input, blockHeight: "6" } },
+      {
+        receipt,
+        input: {
+          ...input,
+          transactionXdr: `0x${vectors.signing[1]!.transaction_xdr}`,
+        },
+      },
     ]) {
       endpoint.results.getTransaction = result;
       await expect(
@@ -633,6 +648,40 @@ describe("native RPC client", () => {
         code: "rpcValueInvalid",
       });
     }
+  });
+  it("rejects combined inputs over 4 MiB at the wire boundary", () => {
+    expect(() =>
+      decodeResult("getTransaction", {
+        receipt,
+        input: {
+          status: "available",
+          transactionHash: hashText,
+          blockHeight: receipt.blockHeight,
+          transactionXdr: `0x${"00".repeat(4 * 1024 * 1024 + 1)}`,
+        },
+      }),
+    ).toThrow("/result/input/transactionXdr");
+  });
+  it("rejects a noncanonical combined input even when its digest matches", async () => {
+    const transactionXdr = `0x${vectors.signing[0]!.transaction_xdr}00000000`;
+    const transactionHash = sha256(fromHex0x(transactionXdr));
+    const endpoint = server({
+      getTransaction: {
+        receipt: null,
+        input: {
+          status: "available",
+          transactionHash: toBase58(transactionHash),
+          transactionXdr,
+          blockHeight: "5",
+        },
+      },
+    });
+    const client = await createRpcClient({ transport: endpoint.transport });
+    await expect(
+      client.getTransaction({ transactionHash }),
+    ).rejects.toMatchObject({
+      code: "rpcValueInvalid",
+    });
   });
   it("enforces response identity, page caps and non-progress without rejecting empty nonterminal pages", async () => {
     const endpoint = server();
