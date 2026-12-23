@@ -1,6 +1,6 @@
 {
-  "cli": "0.50.0-rc.2",
-  "cliSourceCommit": "574456e0b055777e716e2de8f04f3800a3f5b3f5",
-  "devnode": "0.1.38-rc.4",
-  "wireFormat": "14.9.0"
+  "cli": "0.50.0-rc.3",
+  "cliSourceCommit": "49c5611f82f7ee4e523dc97ae7a9d39aab29e723",
+  "devnode": "0.1.38-rc.5",
+  "wireFormat": "14.10.0"
 }
