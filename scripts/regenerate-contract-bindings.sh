@@ -60,26 +60,19 @@ update() {
   fi
 }
 
-erc20_output="$repo_root/src/contracts/erc20.ts"
-recursive_type_output="$repo_root/src/contracts/recursive_type.ts"
-default_wallet_output="$repo_root/src/contracts/default_wallet.ts"
-dev_wallet_output="$repo_root/src/contracts/dev_wallet.ts"
+contracts=(
+  erc20 erc20_permit token token_permit nft interface_discovery
+  recursive_type default_wallet dev_wallet signed_op
+)
 counter_output="$repo_root/examples/generated/counter.ts"
-signed_op_output="$repo_root/src/contracts/signed_op.ts"
-erc20_permit_output="$repo_root/src/contracts/erc20_permit.ts"
 
-generate "$repo_root/specs/contracts/erc20.spec.xdr" "$erc20_output" "../contract/index.js"
-generate "$repo_root/specs/contracts/recursive_type.spec.xdr" "$recursive_type_output" "../contract/index.js"
-generate "$repo_root/specs/contracts/default_wallet.spec.xdr" "$default_wallet_output" "../contract/index.js"
-generate "$repo_root/specs/contracts/dev_wallet.spec.xdr" "$dev_wallet_output" "../contract/index.js"
+for contract in "${contracts[@]}"; do
+  generate "$repo_root/specs/contracts/$contract.spec.xdr" \
+    "$repo_root/src/contracts/$contract.ts" "../contract/index.js"
+done
 generate "$repo_root/specs/contracts/counter.spec.xdr" "$counter_output" "../../src/contract/index.js"
-generate "$repo_root/specs/contracts/signed_op.spec.xdr" "$signed_op_output" "../contract/index.js"
-generate "$repo_root/specs/contracts/erc20_permit.spec.xdr" "$erc20_permit_output" "../contract/index.js"
 
-update "$erc20_output"
-update "$recursive_type_output"
-update "$default_wallet_output"
-update "$dev_wallet_output"
+for contract in "${contracts[@]}"; do
+  update "$repo_root/src/contracts/$contract.ts"
+done
 update "$counter_output"
-update "$signed_op_output"
-update "$erc20_permit_output"
