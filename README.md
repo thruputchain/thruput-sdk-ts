@@ -226,6 +226,9 @@ Use `Token`, `Nft` and `InterfaceDiscovery` for contracts that implement
 call different entrypoints. Check optional capabilities such as `TokenMint`
 and `TokenMetadata` separately.
 
+For the native token on `hog-devnode` `0.1.38-rc.4`, use `ERC20`. That
+runtime does not implement `ThruputToken` at the native token address.
+
 ```ts
 import { ERC20 } from "@thruputchain/client/contracts";
 

@@ -27,7 +27,7 @@ declared name).
 The four Token, TokenPermit, Nft and InterfaceDiscovery inputs use CLI
 `0.50.0-rc.2`, SDK `0.68.0-rc.3` and published interface crates `0.1.85-rc.3`.
 Use a Cargo workspace with resolver 3, Rust `nightly-2026-05-01` and `rust-src`.
-Copy `.cargo/config.toml`, `.cargo/contract.toml` and `Cargo.lock` from
+Copy `thruput.toml`, `.cargo/config.toml`, `.cargo/contract.toml` and `Cargo.lock` from
 `built_contracts` at `thruputchain/hogd@104e7931b`. For each input, create
 a binary package named after the file stem with an empty `entrypoints`
 feature, `#![no_std]` and `#![no_main]`. Pin `thruput-sdk` and the interface
