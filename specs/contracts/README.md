@@ -40,6 +40,10 @@ unchanged. For `token`, combine the `thruput-token-if` and
 `thruput-token-controls-if` anchors with `thruput_token_pausable_if::TokenPausable`.
 Move `thruput_interface_discovery_if::InterfaceDiscovery` to its own carrier.
 
+When adding a standard interface, check `standard_short_name` in the CLI's
+`crates/cli/src/codegen.rs` before exporting the binding. Adding a short name
+later changes consumer imports.
+
 Schema 3 records string limits in UTF-8 bytes.
 To rebuild `erc20.spec.xdr` with CLI `0.50.0-rc.1`, use a temporary checkout of
 thruput-sdk-rs `7d72bf41` (SDK `0.68.0-rc.3`).
