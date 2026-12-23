@@ -182,6 +182,10 @@ import type { ContractSpec, SignedToken } from "@thruputchain/client/contract";
 import {
   ERC20,
   ERC20Metadata,
+  InterfaceDiscovery,
+  Nft,
+  Token,
+  TokenBalanceCleanup,
   DefaultWallet,
   DevWallet,
   decodeERC20Event,
@@ -540,6 +544,17 @@ async function packageBoundaryTypecheck(
     receiver: recipient,
     amount: 1n,
   };
+  const tokenArgs: Token.v0_1.TransferArgs = transferArgs;
+  Token.v0_1.transfer.invocation(address, gasLimit, tokenArgs);
+  TokenBalanceCleanup.v0_1.deleteBalance.invocation(address, gasLimit);
+  Nft.v0_1.ownerOf.viewRequest({
+    address,
+    args: { tokenId: fixedBytes(new Uint8Array(32), 32) },
+  });
+  InterfaceDiscovery.v0_1.supportsInterface.viewRequest({
+    address,
+    args: { interfaceId: fixedBytes(new Uint8Array(8), 8) },
+  });
   const invocation: Invocation = transfer.invocation(
     address,
     gasLimit,

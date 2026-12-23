@@ -35,6 +35,42 @@ export {
 } from "./erc20.js";
 export type { ERC20Event } from "./erc20.js";
 export {
+  Token,
+  TokenAdmin,
+  TokenAllowanceExpiry,
+  TokenAuthorization,
+  TokenBalanceCleanup,
+  TokenBurn,
+  TokenClawback,
+  TokenMetadata,
+  TokenMint,
+  TokenPausable,
+  thruput_token_if,
+  thruput_token_controls_if,
+  thruput_token_pausable_if,
+  decodeEvent as decodeTokenEvent,
+  spec as TokenSpec,
+} from "./token.js";
+export type { TokenEvent } from "./token.js";
+export {
+  TokenPermit,
+  thruput_token_permit_if,
+  spec as TokenPermitSpec,
+} from "./token_permit.js";
+export {
+  Nft,
+  NftMetadata,
+  NftReceiver,
+  thruput_nft_if,
+  decodeEvent as decodeNftEvent,
+  spec as NftSpec,
+} from "./nft.js";
+export type { NftEvent } from "./nft.js";
+export {
+  InterfaceDiscovery,
+  spec as InterfaceDiscoverySpec,
+} from "./interface_discovery.js";
+export {
   DefaultWallet,
   default_wallet,
   spec as DefaultWalletSpec,

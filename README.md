@@ -220,6 +220,12 @@ its entrypoints hash (`ERC20.v0_1.transfer`, `ERC20.v0_1.TransferArgs`); named
 types, enum values, and event descriptors nest under the declaring crate and
 major (`thruput_erc20_if.v0_1.events.TransferEvent`).
 
+Use `Token`, `Nft` and `InterfaceDiscovery` for contracts that implement
+`ThruputToken`, `ThruputNft` and `ThruputInterfaceDiscovery` on the wire.
+`Token.v0_1.transfer` and `ERC20.v0_1.transfer` take the same arguments but
+call different entrypoints. Check optional capabilities such as `TokenMint`
+and `TokenMetadata` separately.
+
 ```ts
 import { ERC20 } from "@thruputchain/client/contracts";
 
