@@ -202,7 +202,7 @@ export async function createRpcClient(
           params,
           control,
           submittedHash ??
-            (method === "getTransactionReceipt"
+            (method === "getTransactionReceipt" || method === "getTransaction"
               ? (input.transactionHash as Uint8Array)
               : undefined),
         );
@@ -364,6 +364,18 @@ function checkResult(
   };
   if (value === null) return;
   const result = value as Record<string, unknown>;
+  if (method === "getTransaction") {
+    const { receipt, input: retained } = value as RpcResults["getTransaction"];
+    const hash = input.transactionHash as Uint8Array;
+    if (receipt && !equal(receipt.transactionHash, hash)) invalid();
+    if (
+      "status" in retained &&
+      retained.status === "available" &&
+      (!equal(retained.transactionHash, hash) ||
+        (receipt && receipt.blockHeight !== retained.blockHeight))
+    )
+      invalid();
+  }
   if (
     (method === "getTransactionReceipt" &&
       !equal(

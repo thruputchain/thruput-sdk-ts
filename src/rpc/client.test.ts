@@ -45,6 +45,7 @@ const params: RpcRequests = {
   getTransactionStatus: { transactionHash: hash },
   getTransactionReceipt: { transactionHash: hash },
   getTransactionInput: { transactionHash: hash },
+  getTransaction: { transactionHash: hash },
   simulateInvocation: invocation,
   simulateInvocations: { invocations: [invocation] },
   getStorage: { address, key: new Uint8Array([1]) },
@@ -111,7 +112,7 @@ const wire: Record<RpcMethod, unknown> = {
   },
   getContractArtifact: { hash: hashText, contractXdr: "0x0000000300000000" },
   getVersionInfo: {
-    wireFormat: "14.9.0",
+    wireFormat: "14.10.0",
     implementation: "test",
     supportedMethods: spec.methods.map((m) => m.name),
   },
@@ -136,6 +137,7 @@ const wire: Record<RpcMethod, unknown> = {
   getTransactionStatus: { status: "committed", blockHeight: "5" },
   getTransactionReceipt: receipt,
   getTransactionInput: { status: "unavailable" },
+  getTransaction: { receipt, input: { status: "unavailable" } },
   simulateInvocation: {
     stateBlockHeight: "5",
     output: { result: "return", returnData: "0x" },
@@ -610,6 +612,28 @@ describe("native RPC client", () => {
       expect(classifyReadError(error)).toBe("transient");
     },
   );
+  it("rejects mismatched hashes and heights in a combined transaction read", async () => {
+    const endpoint = server();
+    const client = await createRpcClient({ transport: endpoint.transport });
+    const input = {
+      status: "available",
+      transactionHash: hashText,
+      transactionXdr: "0x01",
+      blockHeight: receipt.blockHeight,
+    };
+    for (const result of [
+      { receipt: { ...receipt, transactionHash: base58 }, input },
+      { receipt: null, input: { ...input, transactionHash: base58 } },
+      { receipt, input: { ...input, blockHeight: "6" } },
+    ]) {
+      endpoint.results.getTransaction = result;
+      await expect(
+        client.getTransaction({ transactionHash: hash }),
+      ).rejects.toMatchObject({
+        code: "rpcValueInvalid",
+      });
+    }
+  });
   it("enforces response identity, page caps and non-progress without rejecting empty nonterminal pages", async () => {
     const endpoint = server();
     const client = await createRpcClient({ transport: endpoint.transport });
@@ -718,6 +742,38 @@ describe("native RPC client", () => {
       );
     }
     expect(endpoint.calls).toHaveLength(count + 1);
+  });
+  it("binds combined read observations to the requested hash", async () => {
+    const endpoint = server();
+    const client = await createRpcClient({ transport: endpoint.transport });
+    for (const transactionHash of [hashText, base58]) {
+      endpoint.fetch.mockImplementation(async (_, init) =>
+        Response.json({
+          jsonrpc: "2.0",
+          id: JSON.parse(String(init?.body)).id,
+          error: {
+            code: -32054,
+            message: "Invalid backend data",
+            data: {
+              kind: "backendDataInvalid",
+              reason: "inconsistentResult",
+              observation: { transactionHash, blockHeight: "5" },
+            },
+          },
+        }),
+      );
+      await expect(
+        client.getTransaction({ transactionHash: hash }),
+      ).rejects.toMatchObject({
+        code: "nativeRpcError",
+        context: {
+          kind:
+            transactionHash === hashText
+              ? "backendDataInvalid"
+              : "unrecognized",
+        },
+      });
+    }
   });
   it("binds known error evidence to the invoked method and requested hash", async () => {
     const endpoint = server();

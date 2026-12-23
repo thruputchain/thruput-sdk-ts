@@ -49,7 +49,6 @@ export function decodeRpcError(
       )
         return unclassified();
       if (
-        method === "getTransactionReceipt" &&
         "observation" in data &&
         data.observation &&
         !equal(data.observation.transactionHash, expectedTransactionHash)

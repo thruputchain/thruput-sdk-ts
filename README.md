@@ -31,7 +31,9 @@ Packages, remove that override from your `.npmrc`.
 
 ## Usage
 
-This checkout pins RPC wire format **14.9.0** and accepts 14.x endpoints.
+This checkout pins RPC wire format **14.10.0** and accepts 14.x endpoints.
+On nodes that advertise `getTransaction`, use `client.getTransaction({ transactionHash })`
+to read the receipt and retained input in one request.
 Block queries require a node with the block-query index. `getBlockByHeight`
 requires wire 14.9.0 or later for `outboundHash`. On older 14.x endpoints,
 the SDK rejects this method with `rpcIncompatible` before sending the request.

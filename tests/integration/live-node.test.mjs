@@ -358,6 +358,14 @@ test("built SDK against a real local node", { timeout }, async (t) => {
       });
       assert.equal(input.status, "available");
       assert.equal(input.blockHeight, receipt.blockHeight);
+      const combined = await client.getTransaction({ transactionHash: hash });
+      assert.deepEqual(combined.receipt, receipt);
+      assert.deepEqual(combined.input, {
+        status: "available",
+        transactionHash: hash,
+        blockHeight: receipt.blockHeight,
+        transactionXdr: input.transactionXdr,
+      });
       assert.deepEqual(
         input.transaction.invocation.invoked_address,
         sender.address,

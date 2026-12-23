@@ -23,6 +23,7 @@ const methods = [
   "sendTransaction",
   "getTransactionReceipt",
   "getTransactionInput",
+  "getTransaction",
   "getTransactionStatus",
   "getTransactionsByRootAddress",
   "getTransactionsByBlock",
@@ -60,7 +61,7 @@ export class MockTransport implements Transport {
         break;
       case "getVersionInfo":
         result = {
-          wireFormat: "14.9.0",
+          wireFormat: "14.10.0",
           implementation: "mock",
           supportedMethods: [...methods],
         };
@@ -166,9 +167,10 @@ export class MockTransport implements Transport {
         result = { transactionHash: hash, admission: "accepted" };
         break;
       }
+      case "getTransaction":
       case "getTransactionReceipt": {
         const height = this.#transactions.get(String(params.transactionHash));
-        result =
+        const receipt =
           height === undefined
             ? null
             : {
@@ -178,6 +180,10 @@ export class MockTransport implements Transport {
                 events: [],
                 gasUsed: "0",
               };
+        result =
+          method === "getTransaction"
+            ? { receipt, input: { status: "unavailable" } }
+            : receipt;
         break;
       }
       case "getTransactionStatus": {
