@@ -7,7 +7,7 @@ import {
   deserialize,
   gasAmount,
 } from "@thruputchain/protocol";
-import { toHex } from "@thruputchain/protocol/utils";
+import { fromHex, toHex } from "@thruputchain/protocol/utils";
 import { expect, it } from "vitest";
 import { fixedBytes } from "../contract/index.js";
 import {
@@ -105,12 +105,8 @@ it("sends the same transfer arguments to distinct published entrypoints", () => 
   const args = { receiver, amount: 123n };
   const erc20 = ERC20.v0_1.transfer.invocation(address, gas, args);
   const token = Token.v0_1.transfer.invocation(address, gas, args);
-  expect(Buffer.from(erc20.entrypoint).toString("hex")).toBe(
-    "63285b3523f9dc3f",
-  );
-  expect(Buffer.from(token.entrypoint).toString("hex")).toBe(
-    "0d6f079f53749760",
-  );
+  expect(toHex(erc20.entrypoint)).toBe("63285b3523f9dc3f");
+  expect(toHex(token.entrypoint)).toBe("0d6f079f53749760");
   expect(token.calldata).toEqual(erc20.calldata);
   expect(Token.v0_1.transfer.decodeArgs(token.calldata)).toEqual(args);
 });
@@ -120,11 +116,8 @@ it("decodes a Token transfer without matching the ERC20 event", () => {
   data.writeInt128(123n);
   const event = {
     topics: [
-      Uint8Array.from(
-        Buffer.from(
-          "a573b6e2ba82b03cbaa55f90736c34750bb227fd48e0380418fae66bb8830945",
-          "hex",
-        ),
+      fromHex(
+        "a573b6e2ba82b03cbaa55f90736c34750bb227fd48e0380418fae66bb8830945",
       ),
       address,
       receiver,
@@ -150,8 +143,6 @@ it("uses the wire interface names for discovery, permits and NFTs", () => {
   const invocation = Nft.v0_1.ownerOf.invocation(address, gasAmount(100_000n), {
     tokenId,
   });
-  expect(Buffer.from(invocation.entrypoint).toString("hex")).toBe(
-    "dd26aabf6f3f1ea7",
-  );
+  expect(toHex(invocation.entrypoint)).toBe("dd26aabf6f3f1ea7");
   expect(Nft.v0_1.ownerOf.decodeArgs(invocation.calldata)).toEqual({ tokenId });
 });

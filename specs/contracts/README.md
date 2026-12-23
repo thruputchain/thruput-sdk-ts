@@ -13,18 +13,18 @@ declared name).
 | Input                          | Generated binding                      | SHA-256                                                            |
 | ------------------------------ | -------------------------------------- | ------------------------------------------------------------------ |
 | `erc20.spec.xdr`               | `src/contracts/erc20.ts`               | `564779657e425fa0f510847ded395c71fe729878d2e594baa8897e31cbf2c49b` |
-| `recursive_type.spec.xdr`      | `src/contracts/recursive_type.ts`      | `b2636fcf050b864faf54da233306f283515dbaa82a6979abe8f12f89746d8983` |
-| `default_wallet.spec.xdr`      | `src/contracts/default_wallet.ts`      | `caa95a172d18edc80bca5f3d86629cfcc143b7fd30732daa3f041d6f5adc8409` |
-| `dev_wallet.spec.xdr`          | `src/contracts/dev_wallet.ts`          | `a48e5253d576cf73d85686746edbd7c361acc06a7b06d01f5946dc94703228d2` |
-| `counter.spec.xdr`             | `examples/generated/counter.ts`        | `aca19f7fc19e0a7615aa47cafeadf8f92462ec77616f372313f87c6baaed17f3` |
-| `signed_op.spec.xdr`           | `src/contracts/signed_op.ts`           | `904c7165f6f3221e0271b3bb5287fd3f483fba5fff8d8224b6a3fb624409c37a` |
 | `erc20_permit.spec.xdr`        | `src/contracts/erc20_permit.ts`        | `40c042c19bdfe832f9913f047a58c5b3c1b2aff00e88fbe0ad7fec818adeb37b` |
 | `token.spec.xdr`               | `src/contracts/token.ts`               | `33f0c90be7bcd251b65d88b6cb50f130bbb9f9504a74c4af28ebe2b7546aa206` |
 | `token_permit.spec.xdr`        | `src/contracts/token_permit.ts`        | `e100a9113ed68c1eb6e328c6bd0720df5581bbbbe79acce4549bed7b91152bfb` |
 | `nft.spec.xdr`                 | `src/contracts/nft.ts`                 | `aa43fbebc028c2c663367b19a5f0858ffbfb9e79379a2d4fa6edbe9d5a8bde8b` |
 | `interface_discovery.spec.xdr` | `src/contracts/interface_discovery.ts` | `74cf3a8af97c78447167a8deab7f26472be29d669c7a7c1cd5d97169f72027dc` |
+| `recursive_type.spec.xdr`      | `src/contracts/recursive_type.ts`      | `b2636fcf050b864faf54da233306f283515dbaa82a6979abe8f12f89746d8983` |
+| `default_wallet.spec.xdr`      | `src/contracts/default_wallet.ts`      | `caa95a172d18edc80bca5f3d86629cfcc143b7fd30732daa3f041d6f5adc8409` |
+| `dev_wallet.spec.xdr`          | `src/contracts/dev_wallet.ts`          | `a48e5253d576cf73d85686746edbd7c361acc06a7b06d01f5946dc94703228d2` |
+| `signed_op.spec.xdr`           | `src/contracts/signed_op.ts`           | `904c7165f6f3221e0271b3bb5287fd3f483fba5fff8d8224b6a3fb624409c37a` |
+| `counter.spec.xdr`             | `examples/generated/counter.ts`        | `aca19f7fc19e0a7615aa47cafeadf8f92462ec77616f372313f87c6baaed17f3` |
 
-The four Token, TokenPermit, Nft and InterfaceDiscovery inputs use CLI
+The `token`, `token_permit`, `nft` and `interface_discovery` inputs use CLI
 `0.50.0-rc.2`, SDK `0.68.0-rc.3` and published interface crates `0.1.85-rc.3`.
 Use a Cargo workspace with resolver 3, Rust `nightly-2026-05-01` and `rust-src`.
 Copy `thruput.toml`, `.cargo/config.toml`, `.cargo/contract.toml` and `Cargo.lock` from
