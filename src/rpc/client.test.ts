@@ -1,7 +1,6 @@
 import { Buffer } from "node:buffer";
 import { describe, expect, it, vi } from "vitest";
 import Ajv from "ajv";
-import { sha256 } from "@noble/hashes/sha2.js";
 import { codec, deserialize } from "@thruputchain/protocol";
 import spec from "../../specs/native-openrpc.json";
 import vectors from "../../specs/test-vectors/pubkey_auth.json";
@@ -661,27 +660,6 @@ describe("native RPC client", () => {
         },
       }),
     ).toThrow("/result/input/transactionXdr");
-  });
-  it("rejects a noncanonical combined input even when its digest matches", async () => {
-    const transactionXdr = `0x${vectors.signing[0]!.transaction_xdr}00000000`;
-    const transactionHash = sha256(fromHex0x(transactionXdr));
-    const endpoint = server({
-      getTransaction: {
-        receipt: null,
-        input: {
-          status: "available",
-          transactionHash: toBase58(transactionHash),
-          transactionXdr,
-          blockHeight: "5",
-        },
-      },
-    });
-    const client = await createRpcClient({ transport: endpoint.transport });
-    await expect(
-      client.getTransaction({ transactionHash }),
-    ).rejects.toMatchObject({
-      code: "rpcValueInvalid",
-    });
   });
   it("enforces response identity, page caps and non-progress without rejecting empty nonterminal pages", async () => {
     const endpoint = server();

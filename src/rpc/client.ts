@@ -2,6 +2,7 @@ import { codec, deserialize } from "@thruputchain/protocol";
 import { hashTransaction } from "../derivation/transactionHash.js";
 import { isThruputError, ThruputError } from "../errors/thruputError.js";
 import { nativeRpcError } from "./errorReader.js";
+import { equal } from "./bytes.js";
 import { verifyTransactionInput } from "./verifyTransactionInput.js";
 import { markLocalError } from "./localError.js";
 import { toHex0x } from "../actions/hex.js";
@@ -79,9 +80,6 @@ export function rpcIncompatible(
     new ThruputError("rpcIncompatible", message, { context: { kind } }),
   );
 }
-
-const equal = (a: Uint8Array, b: Uint8Array) =>
-  a.length === b.length && a.every((v, i) => v === b[i]);
 
 /**
  * Connect a native wire-14 client. This layer reads once or sends once; it does

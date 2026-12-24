@@ -24,6 +24,7 @@ import {
 import { codec as specCodec, deserialize } from "@thruputchain/contract-spec";
 import {
   getEffectiveContractSpec,
+  readTransaction,
   readTransactionInput,
 } from "@thruputchain/client/actions";
 import { NativeRpcErrorCode } from "@thruputchain/client/transport";
@@ -359,6 +360,13 @@ test("built SDK against a real local node", { timeout }, async (t) => {
       assert.equal(input.status, "available");
       assert.equal(input.blockHeight, receipt.blockHeight);
       const combined = await client.getTransaction({ transactionHash: hash });
+      assert.deepEqual(
+        await readTransaction(client, { transactionHash: hash }),
+        {
+          receipt,
+          input,
+        },
+      );
       assert.deepEqual(combined.receipt, receipt);
       assert.deepEqual(combined.input, {
         status: "available",

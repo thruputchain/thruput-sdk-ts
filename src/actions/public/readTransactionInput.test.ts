@@ -5,7 +5,10 @@ import vectors from "../../../specs/test-vectors/pubkey_auth.json";
 import { testRpc } from "../../testing/nativeRpc.js";
 import { fromHex0x, toHex0x } from "../hex.js";
 import { toBase58 } from "../../encoding.js";
-import { readTransactionInput } from "./readTransactionInput.js";
+import {
+  readTransaction,
+  readTransactionInput,
+} from "./readTransactionInput.js";
 
 const signed = deserialize(
   fromHex0x(`0x${vectors.signing[0]!.signed_transaction_xdr}`),
@@ -19,6 +22,42 @@ const available = {
   blockHeight: "42",
   transactionXdr: toHex0x(bytes),
 };
+
+it("reads and decodes the combined result in one request", async () => {
+  const request = vi
+    .fn()
+    .mockResolvedValue({ receipt: null, input: available });
+  const client = await testRpc({ request });
+  const signal = AbortSignal.timeout(5000);
+  const result = await readTransaction(
+    client,
+    { transactionHash: hash },
+    { signal },
+  );
+  expect(request).toHaveBeenCalledExactlyOnceWith(
+    "getTransaction",
+    { transactionHash: toBase58(hash) },
+    { signal },
+  );
+  expect(result).toMatchObject({
+    receipt: null,
+    input: {
+      status: "available",
+      transaction: signed.tx,
+      transactionXdr: bytes,
+    },
+  });
+});
+
+it("preserves an unavailable combined input", async () => {
+  const missing = { receipt: null, input: { status: "unavailable" } };
+  const request = vi.fn().mockResolvedValue(missing);
+  expect(
+    await readTransaction(await testRpc({ request }), {
+      transactionHash: hash,
+    }),
+  ).toEqual(missing);
+});
 
 it.each([false, true])(
   "snapshots a Buffer hash during RPC (substituted: %s)",
@@ -62,16 +101,22 @@ it("rejects noncanonical bytes even if their digest matches", async () => {
   const trailing = new Uint8Array(bytes.length + 4);
   trailing.set(bytes);
   const wanted = sha256(trailing);
-  const request = vi.fn().mockResolvedValue({
+  const input = {
     ...available,
     transactionHash: toBase58(wanted),
     transactionXdr: toHex0x(trailing),
-  });
+  };
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce(input)
+    .mockResolvedValueOnce({ receipt: null, input });
+  const client = await testRpc({ request });
   await expect(
-    readTransactionInput(await testRpc({ request }), {
-      transactionHash: wanted,
-    }),
-  ).rejects.toThrow();
+    readTransactionInput(client, { transactionHash: wanted }),
+  ).rejects.toMatchObject({ code: "contractVerificationFailed" });
+  await expect(
+    readTransaction(client, { transactionHash: wanted }),
+  ).rejects.toMatchObject({ code: "contractVerificationFailed" });
 });
 
 it("retains unavailable without inferring transaction status", async () => {
