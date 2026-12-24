@@ -220,6 +220,10 @@ its entrypoints hash (`ERC20.v0_1.transfer`, `ERC20.v0_1.TransferArgs`); named
 types, enum values, and event descriptors nest under the declaring crate and
 major (`thruput_erc20_if.v0_1.events.TransferEvent`).
 
+`Token`, `Nft` and `InterfaceDiscovery` omit the `Thruput` prefix used on
+the wire. `Token` and `ERC20` call distinct entrypoints. The native token
+supports both on `hog-devnode` `0.1.38-rc.5`; use `ERC20` on `0.1.38-rc.4`.
+
 ```ts
 import { ERC20 } from "@thruputchain/client/contracts";
 
