@@ -2,6 +2,8 @@ import { codec, deserialize } from "@thruputchain/protocol";
 import { hashTransaction } from "../derivation/transactionHash.js";
 import { isThruputError, ThruputError } from "../errors/thruputError.js";
 import { nativeRpcError } from "./errorReader.js";
+import { equal } from "./bytes.js";
+import { verifyTransactionInput } from "./verifyTransactionInput.js";
 import { markLocalError } from "./localError.js";
 import { toHex0x } from "../actions/hex.js";
 import type { Transport, TransportRequestOptions } from "../transport/types.js";
@@ -78,9 +80,6 @@ export function rpcIncompatible(
     new ThruputError("rpcIncompatible", message, { context: { kind } }),
   );
 }
-
-const equal = (a: Uint8Array, b: Uint8Array) =>
-  a.length === b.length && a.every((v, i) => v === b[i]);
 
 /**
  * Connect a native wire-14 client. This layer reads once or sends once; it does
@@ -202,7 +201,7 @@ export async function createRpcClient(
           params,
           control,
           submittedHash ??
-            (method === "getTransactionReceipt"
+            (method === "getTransactionReceipt" || method === "getTransaction"
               ? (input.transactionHash as Uint8Array)
               : undefined),
         );
@@ -364,6 +363,19 @@ function checkResult(
   };
   if (value === null) return;
   const result = value as Record<string, unknown>;
+  if (method === "getTransaction") {
+    const { receipt, input: retained } = value as RpcResults["getTransaction"];
+    const hash = input.transactionHash as Uint8Array;
+    if (receipt && !equal(receipt.transactionHash, hash)) invalid();
+    if ("status" in retained && retained.status === "available") {
+      if (receipt && receipt.blockHeight !== retained.blockHeight) invalid();
+      try {
+        verifyTransactionInput(retained, hash);
+      } catch {
+        invalid();
+      }
+    }
+  }
   if (
     (method === "getTransactionReceipt" &&
       !equal(

@@ -366,6 +366,10 @@ export type RpcTransactionRefPage = {
   oldestIndexedBlockHeight: bigint;
   transactions: RpcTransactionRef[];
 };
+export type RpcTransactionResult = {
+  input: RpcTransactionInputResult;
+  receipt: RpcTransactionReceipt | null;
+};
 export type RpcTransactionStatus =
   | { recentFailure?: RpcRecentAttemptFailure; status: "pending" }
   | { blockHeight: bigint; status: "committed" }
@@ -407,6 +411,7 @@ export interface RpcRequests {
   getTransactionStatus: { transactionHash: RpcTxHash };
   getTransactionReceipt: { transactionHash: RpcTxHash };
   getTransactionInput: { transactionHash: RpcTxHash };
+  getTransaction: { transactionHash: RpcTxHash };
   simulateInvocation: {
     address: RpcBase58_ContractAddress;
     calldata: Uint8Array;
@@ -475,6 +480,7 @@ export interface RpcResults {
   getTransactionStatus: RpcTransactionStatus;
   getTransactionReceipt: RpcTransactionReceipt | null;
   getTransactionInput: RpcTransactionInputResult;
+  getTransaction: RpcTransactionResult;
   simulateInvocation: RpcSimulationResult;
   simulateInvocations: RpcSimulationResults;
   getStorage: RpcStorageResult;

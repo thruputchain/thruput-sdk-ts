@@ -1867,6 +1867,25 @@
       ],
       "type": "object"
     },
+    "TransactionResult": {
+      "properties": {
+        "input": {
+          "$ref": "#/components/schemas/TransactionInputResult"
+        },
+        "receipt": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/TransactionReceipt"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": ["receipt", "input"],
+      "type": "object"
+    },
     "TransactionStatus": {
       "anyOf": [
         {
@@ -2139,6 +2158,22 @@
       },
       "result": {
         "$ref": "#/components/schemas/TransactionInputResult"
+      },
+      "paged": false
+    },
+    "getTransaction": {
+      "params": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "transactionHash": {
+            "$ref": "#/components/schemas/TxHash"
+          }
+        },
+        "required": ["transactionHash"]
+      },
+      "result": {
+        "$ref": "#/components/schemas/TransactionResult"
       },
       "paged": false
     },
@@ -5661,6 +5696,441 @@
                 "transactionHash",
                 "signedTransaction",
                 "observation",
+                "receipt",
+                "cause",
+                "serviceCode",
+                "error"
+              ]
+            }
+          ],
+          "x-tag": "kind"
+        }
+      }
+    ],
+    "getTransaction": [
+      {
+        "code": -32602,
+        "schema": {
+          "oneOf": [
+            {
+              "properties": {
+                "kind": {
+                  "const": "invalidParams",
+                  "type": "string"
+                },
+                "path": {
+                  "pattern": "^(?:/(?:[^~/]|~[01])*)*(?![\\s\\S])",
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": ["kind"],
+              "type": "object",
+              "x-forbidden": [
+                "admission",
+                "transactionHash",
+                "signedTransaction",
+                "observation",
+                "receipt",
+                "cause",
+                "serviceCode",
+                "error"
+              ]
+            }
+          ],
+          "x-tag": "kind"
+        }
+      },
+      {
+        "code": -32050,
+        "schema": {
+          "oneOf": [
+            {
+              "properties": {
+                "admission": {
+                  "enum": ["notAttempted", "rejected", "unknown"],
+                  "type": "string"
+                },
+                "error": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "maximum": 2147483647,
+                          "minimum": -2147483648,
+                          "type": "integer"
+                        },
+                        "source": {
+                          "const": "auth",
+                          "type": "string"
+                        }
+                      },
+                      "required": ["source", "code"],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "maximum": 2147483647,
+                          "minimum": -2147483648,
+                          "type": "integer"
+                        },
+                        "name": {
+                          "anyOf": [
+                            {
+                              "enum": [
+                                "capacity",
+                                "nativeTokenAgeUnavailable",
+                                "expired",
+                                "insufficientNativeTokens",
+                                "other"
+                              ],
+                              "type": "string"
+                            }
+                          ],
+                          "x-extensible": true
+                        },
+                        "source": {
+                          "const": "scheduler",
+                          "type": "string"
+                        }
+                      },
+                      "required": ["source", "code"],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "maximum": 2147483647,
+                          "minimum": -2147483648,
+                          "type": "integer"
+                        },
+                        "name": {
+                          "anyOf": [
+                            {
+                              "enum": [
+                                "nonDeterministicError",
+                                "validationFailure",
+                                "malformedTransaction",
+                                "systemError",
+                                "unrecoverable",
+                                "other"
+                              ],
+                              "type": "string"
+                            }
+                          ],
+                          "x-extensible": true
+                        },
+                        "source": {
+                          "const": "executor",
+                          "type": "string"
+                        }
+                      },
+                      "required": ["source", "code"],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "maximum": 2147483647,
+                          "minimum": -2147483648,
+                          "type": "integer"
+                        },
+                        "source": {
+                          "const": "other",
+                          "type": "string"
+                        }
+                      },
+                      "required": ["source", "code"],
+                      "type": "object"
+                    }
+                  ],
+                  "x-tag": "source",
+                  "x-extensible": true
+                },
+                "kind": {
+                  "const": "backendUnavailable",
+                  "type": "string"
+                },
+                "retryAfterMs": {
+                  "maxLength": 20,
+                  "pattern": "^(0|[1-9][0-9]*)(?![\\s\\S])",
+                  "type": "string",
+                  "x-integer-maximum": "18446744073709551615",
+                  "x-integer-minimum": "0"
+                },
+                "serviceCode": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "transactionHash": {
+                  "maxLength": 45,
+                  "minLength": 32,
+                  "pattern": "^[1-9A-HJ-NP-Za-km-z]+$",
+                  "type": "string",
+                  "x-base58-bytes": 32
+                }
+              },
+              "required": ["kind"],
+              "type": "object",
+              "x-forbidden": [
+                "admission",
+                "transactionHash",
+                "signedTransaction",
+                "observation",
+                "receipt",
+                "cause",
+                "serviceCode",
+                "error"
+              ]
+            }
+          ],
+          "x-tag": "kind"
+        }
+      },
+      {
+        "code": -32051,
+        "schema": {
+          "oneOf": [
+            {
+              "properties": {
+                "admission": {
+                  "enum": ["notAttempted", "rejected", "unknown"],
+                  "type": "string"
+                },
+                "kind": {
+                  "const": "backendTimeout",
+                  "type": "string"
+                },
+                "retryAfterMs": {
+                  "maxLength": 20,
+                  "pattern": "^(0|[1-9][0-9]*)(?![\\s\\S])",
+                  "type": "string",
+                  "x-integer-maximum": "18446744073709551615",
+                  "x-integer-minimum": "0"
+                },
+                "transactionHash": {
+                  "maxLength": 45,
+                  "minLength": 32,
+                  "pattern": "^[1-9A-HJ-NP-Za-km-z]+$",
+                  "type": "string",
+                  "x-base58-bytes": 32
+                }
+              },
+              "required": ["kind"],
+              "type": "object",
+              "x-forbidden": [
+                "admission",
+                "transactionHash",
+                "signedTransaction",
+                "observation",
+                "receipt",
+                "cause",
+                "serviceCode",
+                "error"
+              ]
+            }
+          ],
+          "x-tag": "kind"
+        }
+      },
+      {
+        "code": -32053,
+        "schema": {
+          "oneOf": [
+            {
+              "properties": {
+                "admission": {
+                  "enum": ["notAttempted", "rejected", "unknown"],
+                  "type": "string"
+                },
+                "error": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "maximum": 2147483647,
+                          "minimum": -2147483648,
+                          "type": "integer"
+                        },
+                        "source": {
+                          "const": "auth",
+                          "type": "string"
+                        }
+                      },
+                      "required": ["source", "code"],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "maximum": 2147483647,
+                          "minimum": -2147483648,
+                          "type": "integer"
+                        },
+                        "name": {
+                          "anyOf": [
+                            {
+                              "enum": [
+                                "capacity",
+                                "nativeTokenAgeUnavailable",
+                                "expired",
+                                "insufficientNativeTokens",
+                                "other"
+                              ],
+                              "type": "string"
+                            }
+                          ],
+                          "x-extensible": true
+                        },
+                        "source": {
+                          "const": "scheduler",
+                          "type": "string"
+                        }
+                      },
+                      "required": ["source", "code"],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "maximum": 2147483647,
+                          "minimum": -2147483648,
+                          "type": "integer"
+                        },
+                        "name": {
+                          "anyOf": [
+                            {
+                              "enum": [
+                                "nonDeterministicError",
+                                "validationFailure",
+                                "malformedTransaction",
+                                "systemError",
+                                "unrecoverable",
+                                "other"
+                              ],
+                              "type": "string"
+                            }
+                          ],
+                          "x-extensible": true
+                        },
+                        "source": {
+                          "const": "executor",
+                          "type": "string"
+                        }
+                      },
+                      "required": ["source", "code"],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "maximum": 2147483647,
+                          "minimum": -2147483648,
+                          "type": "integer"
+                        },
+                        "source": {
+                          "const": "other",
+                          "type": "string"
+                        }
+                      },
+                      "required": ["source", "code"],
+                      "type": "object"
+                    }
+                  ],
+                  "x-tag": "source",
+                  "x-extensible": true
+                },
+                "kind": {
+                  "const": "overloaded",
+                  "type": "string"
+                },
+                "retryAfterMs": {
+                  "maxLength": 20,
+                  "pattern": "^(0|[1-9][0-9]*)(?![\\s\\S])",
+                  "type": "string",
+                  "x-integer-maximum": "18446744073709551615",
+                  "x-integer-minimum": "0"
+                },
+                "transactionHash": {
+                  "maxLength": 45,
+                  "minLength": 32,
+                  "pattern": "^[1-9A-HJ-NP-Za-km-z]+$",
+                  "type": "string",
+                  "x-base58-bytes": 32
+                }
+              },
+              "required": ["kind"],
+              "type": "object",
+              "x-forbidden": [
+                "admission",
+                "transactionHash",
+                "signedTransaction",
+                "observation",
+                "receipt",
+                "cause",
+                "serviceCode",
+                "error"
+              ]
+            }
+          ],
+          "x-tag": "kind"
+        }
+      },
+      {
+        "code": -32054,
+        "schema": {
+          "oneOf": [
+            {
+              "properties": {
+                "admission": {
+                  "enum": ["notAttempted", "rejected", "unknown"],
+                  "type": "string"
+                },
+                "kind": {
+                  "const": "backendDataInvalid",
+                  "type": "string"
+                },
+                "observation": {
+                  "properties": {
+                    "blockHeight": {
+                      "maxLength": 19,
+                      "pattern": "^(0|[1-9][0-9]*)(?![\\s\\S])",
+                      "type": "string",
+                      "x-integer-maximum": "9223372036854775807",
+                      "x-integer-minimum": "0"
+                    },
+                    "transactionHash": {
+                      "maxLength": 45,
+                      "minLength": 32,
+                      "pattern": "^[1-9A-HJ-NP-Za-km-z]+$",
+                      "type": "string",
+                      "x-base58-bytes": 32
+                    }
+                  },
+                  "required": ["transactionHash", "blockHeight"],
+                  "type": "object"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "transactionHash": {
+                  "maxLength": 45,
+                  "minLength": 32,
+                  "pattern": "^[1-9A-HJ-NP-Za-km-z]+$",
+                  "type": "string",
+                  "x-base58-bytes": 32
+                }
+              },
+              "required": ["kind"],
+              "type": "object",
+              "x-forbidden": [
+                "admission",
+                "transactionHash",
+                "signedTransaction",
                 "receipt",
                 "cause",
                 "serviceCode",

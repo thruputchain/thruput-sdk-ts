@@ -3,6 +3,7 @@ import { hashTransaction } from "../derivation/transactionHash.js";
 import type { RpcErrorFields } from "../errors/codes.js";
 import { isThruputError, ThruputError } from "../errors/thruputError.js";
 import { decodeErrorData } from "./codec.js";
+import { equal } from "./bytes.js";
 import type { RpcErrorData } from "./generated.js";
 
 export type DecodedRpcError =
@@ -11,8 +12,6 @@ export type DecodedRpcError =
 
 const record = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
-const equal = (a: Uint8Array, b: Uint8Array) =>
-  a.length === b.length && a.every((v, i) => v === b[i]);
 
 /**
  * Classifies method-specific causes without granting retries. Unknown, malformed,
@@ -49,7 +48,6 @@ export function decodeRpcError(
       )
         return unclassified();
       if (
-        method === "getTransactionReceipt" &&
         "observation" in data &&
         data.observation &&
         !equal(data.observation.transactionHash, expectedTransactionHash)

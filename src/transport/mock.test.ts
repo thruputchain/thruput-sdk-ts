@@ -7,7 +7,7 @@ const bytes = fromHex0x("0x" + vectors.signing[0]!.signed_transaction_xdr);
 describe("native mock transport", () => {
   it("advertises only implemented methods and serves native named shapes", async () => {
     const client = await createRpcClient({ transport: new MockTransport() });
-    expect(client.discovery.version.wireFormat).toBe("14.9.0");
+    expect(client.discovery.version.wireFormat).toBe("14.10.0");
     expect(client.discovery.version.supportedMethods).not.toContain(
       "dev_fundAccount",
     );
@@ -49,6 +49,9 @@ describe("native mock transport", () => {
         transactionHash: new Uint8Array(32),
       }),
     ).toBeNull();
+    expect(
+      await client.getTransaction({ transactionHash: new Uint8Array(32) }),
+    ).toEqual({ receipt: null, input: { status: "unavailable" } });
     expect(
       await client.getStorage({
         address: new Uint8Array(32),

@@ -1,17 +1,19 @@
-import { sha256 } from "@noble/hashes/sha2.js";
 import {
   codec,
   deserialize,
   serialize,
   type Transaction,
 } from "@thruputchain/protocol";
-import { bytesEqual } from "../../contract/event.js";
+import { equal } from "../../rpc/bytes.js";
+import type { RpcTransactionInputResult } from "../../rpc/generated.js";
+import type { TransactionReceipt } from "../../types/rpc.js";
 import {
   contractVerificationFailed,
   errorText,
 } from "../../contract/errors.js";
 import type { RpcClient } from "../../rpc/client.js";
 import { UnsupportedRpcValue } from "../../rpc/codec.js";
+import { verifyTransactionInput } from "../../rpc/verifyTransactionInput.js";
 import type { TransportRequestOptions } from "../../transport/types.js";
 
 /** Canonical retained input verified against the requested public transaction hash. */
@@ -25,6 +27,19 @@ export type VerifiedTransactionInput =
     }
   | { status: "unavailable" }
   | UnsupportedRpcValue;
+
+/** Read the receipt and verified input in one request. Only the input body is authenticated. */
+export async function readTransaction(
+  client: RpcClient,
+  request: { transactionHash: Uint8Array },
+  options?: TransportRequestOptions,
+): Promise<{
+  receipt: TransactionReceipt | null;
+  input: VerifiedTransactionInput;
+}> {
+  const { receipt, input } = await client.getTransaction(request, options);
+  return { receipt, input: decodeInput(input) };
+}
 
 /**
  * Read and authenticate a retained Transaction, including its root invocation.
@@ -42,26 +57,23 @@ export async function readTransactionInput(
     { transactionHash: hash },
     options,
   );
+  return decodeInput(result, hash);
+}
+
+function decodeInput(
+  result: RpcTransactionInputResult,
+  expectedHash?: Uint8Array,
+): VerifiedTransactionInput {
   if (result instanceof UnsupportedRpcValue || result.status === "unavailable")
     return result;
   try {
-    if (result.transactionXdr.length > 4 * 1024 * 1024)
-      throw new Error("Transaction input exceeds 4 MiB");
-    if (
-      !bytesEqual(result.transactionHash, hash) ||
-      !bytesEqual(sha256(result.transactionXdr), hash)
-    ) {
-      throw new Error("Retained transaction input hash mismatch");
-    }
+    // getTransaction already checks the body hash at the RPC boundary.
+    if (expectedHash) verifyTransactionInput(result, expectedHash);
     const transaction = deserialize(result.transactionXdr, codec.Transaction);
     if (
-      !bytesEqual(
-        serialize(transaction, codec.Transaction),
-        result.transactionXdr,
-      )
-    ) {
+      !equal(serialize(transaction, codec.Transaction), result.transactionXdr)
+    )
       throw new Error("Noncanonical Transaction XDR");
-    }
     return { ...result, transaction };
   } catch (cause) {
     throw contractVerificationFailed(

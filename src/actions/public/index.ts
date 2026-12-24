@@ -49,6 +49,7 @@ export {
   type WalletRequests,
 } from "./decodeWalletRequests.js";
 export {
+  readTransaction,
   readTransactionInput,
   type VerifiedTransactionInput,
 } from "./readTransactionInput.js";
