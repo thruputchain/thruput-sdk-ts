@@ -129,7 +129,7 @@ export type ContractReceiptOutcome<TResult, TException> =
 export type ContractFailure<TException> =
   ContractViewFailure<TException> | ContractReceiptFailure<TException>;
 
-function viewFailed(
+export function viewFailed(
   method: { name: string; entrypoint: ContractEntrypointID },
   outcome: ContractViewFailure<unknown>,
 ): ThruputError<"contractViewFailed"> {

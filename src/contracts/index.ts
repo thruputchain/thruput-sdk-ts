@@ -35,6 +35,12 @@ export {
 } from "./erc20.js";
 export type { ERC20Event } from "./erc20.js";
 export {
+  nativeTokenSpecs,
+  readTokenBalance,
+  tokenTransferEvent,
+  needsTokenFallback,
+} from "./token-readers.js";
+export {
   Token,
   TokenAdmin,
   TokenAllowanceExpiry,

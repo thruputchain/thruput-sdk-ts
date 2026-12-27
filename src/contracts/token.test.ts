@@ -7,7 +7,8 @@ import {
   gasAmount,
 } from "@thruputchain/protocol";
 import { fromHex, toHex } from "@thruputchain/protocol/utils";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import { UnsupportedRpcValue } from "../rpc/unsupported.js";
 import { fixedBytes } from "../contract/index.js";
 import { deriveEntrypointID } from "../derivation/entrypointId.js";
 import * as contracts from "./index.js";
@@ -15,6 +16,34 @@ import * as contracts from "./index.js";
 const { ERC20, Token, Nft, decodeERC20Event, decodeTokenEvent } = contracts;
 const address = contractAddress(new Uint8Array(32).fill(1));
 const receiver = contractAddress(new Uint8Array(32).fill(2));
+
+it("keeps the original ERC20 failure and stops on unsupported responses", async () => {
+  const simulateInvocation = vi.fn();
+  const request = {
+    client: { simulateInvocation },
+    address,
+    args: { addr: receiver },
+  };
+  const response = { stateBlockHeight: 1n, gasUsed: 0n, events: [] };
+  simulateInvocation.mockResolvedValueOnce({
+    ...response,
+    output: new UnsupportedRpcValue({}),
+  });
+  await expect(contracts.readTokenBalance(request)).rejects.toMatchObject({
+    context: { method: "ERC20.getBalanceOf", outcome: { kind: "unsupported" } },
+  });
+  expect(simulateInvocation).toHaveBeenCalledTimes(1);
+  simulateInvocation
+    .mockResolvedValueOnce({ ...response, output: { result: "fault" } })
+    .mockResolvedValueOnce({
+      ...response,
+      output: { result: "abort", abortData: fromHex("ffc30ac65990d562e50d") },
+    });
+  await expect(contracts.readTokenBalance(request)).rejects.toMatchObject({
+    context: { method: "ERC20.getBalanceOf", outcome: { kind: "fault" } },
+  });
+  expect(simulateInvocation).toHaveBeenCalledTimes(3);
+});
 
 it.each([
   ["token", contracts.TokenSpec],
@@ -78,6 +107,42 @@ it("decodes a Token transfer without matching the ERC20 event", () => {
     fields: { amount: 123n },
   });
   expect(decodeERC20Event(event)).toBeNull();
+  const { tokenTransferEvent } = contracts;
+  const signatures = tokenTransferEvent.filter({
+    addresses: [address],
+    topics: { to: receiver },
+  }).topics?.topic0;
+  expect(signatures).toEqual([
+    contracts.thruput_erc20_if.v0_1.events.TransferEvent.signature,
+    event.topics[0],
+  ]);
+  for (const signature of signatures!) {
+    const topics = [signature, address, receiver];
+    expect(tokenTransferEvent.decode({ ...event, topics })?.fields.amount).toBe(
+      123n,
+    );
+    const negative = new CxsWriter();
+    negative.writeInt128(-1n);
+    expect(() =>
+      tokenTransferEvent.decode({ topics, data: negative.finish() }),
+    ).toThrow("Negative token transfer");
+  }
+});
+
+it("limits native specs to the precompile interfaces with bindings", () => {
+  expect(
+    contracts
+      .nativeTokenSpecs()
+      .flatMap((spec) => spec.interfaces.map((i) => i.name))
+      .sort(),
+  ).toEqual([
+    "ERC20",
+    "ERC20Permit",
+    "ThruputInterfaceDiscovery",
+    "ThruputToken",
+    "ThruputTokenMint",
+    "ThruputTokenPermit",
+  ]);
 });
 
 it("encodes an NFT owner lookup with a fixed-size token ID", () => {

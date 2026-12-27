@@ -25,7 +25,10 @@ export type ContractEventQuery<
     : never
   : never) &
   ContractEventFilterInput<NoInfer<TFilter>> & {
-    event: ContractEvent<TName, TTopics, TFields, TFilter>;
+    event: Pick<
+      ContractEvent<TName, TTopics, TFields, TFilter>,
+      "filter" | "decode"
+    >;
   };
 
 /** A decoded event with its emitter, transaction, and position in history. */
