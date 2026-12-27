@@ -17,6 +17,48 @@ const { ERC20, Token, Nft, decodeERC20Event, decodeTokenEvent } = contracts;
 const address = contractAddress(new Uint8Array(32).fill(1));
 const receiver = contractAddress(new Uint8Array(32).fill(2));
 
+it.each(["return", "fault", "abort"])(
+  "reads the balance after an ERC20 %s",
+  async (result) => {
+    const simulateInvocation = vi.fn();
+    const signal = new AbortController().signal;
+    const response = { stateBlockHeight: 9n, gasUsed: 0n, events: [] };
+    const writer = new CxsWriter();
+    writer.writeInt128(42n);
+    if (result !== "return")
+      simulateInvocation.mockResolvedValueOnce({
+        ...response,
+        output: { result, abortData: fromHex("ffc30ac65990d562e50d") },
+      });
+    simulateInvocation.mockResolvedValueOnce({
+      ...response,
+      output: { result: "return", returnData: writer.finish() },
+    });
+    const balance = await contracts.readTokenBalance({
+      client: { simulateInvocation },
+      address,
+      args: { addr: receiver },
+      caller: receiver,
+      signal,
+      minStateBlockHeight: 8n,
+    });
+    expect(balance).toMatchObject({ value: 42n, stateBlockHeight: 9n });
+    const bindings = result === "return" ? [ERC20] : [ERC20, Token];
+    expect(simulateInvocation.mock.calls).toEqual(
+      bindings.map((binding) => [
+        {
+          address,
+          caller: receiver,
+          calldata: receiver,
+          minStateBlockHeight: 8n,
+          entrypoint: binding.v0_1.getBalanceOf.entrypoint,
+        },
+        { signal },
+      ]),
+    );
+  },
+);
+
 it("keeps the original ERC20 failure and stops on unsupported responses", async () => {
   const simulateInvocation = vi.fn();
   const request = {

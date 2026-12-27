@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { contractAddress, CxsWriter } from "@thruputchain/protocol";
-import { thruput_erc20_if } from "../../contracts/index.js";
+import {
+  thruput_erc20_if,
+  thruput_token_if,
+  tokenTransferEvent,
+} from "../../contracts/index.js";
 import { toBase58 } from "../../encoding.js";
 import { toHex0x } from "../hex.js";
 import { testRpc } from "../../testing/nativeRpc.js";
@@ -35,6 +39,70 @@ const query = {
   start: { order: "ascending", anchor: { kind: "atHeight", blockHeight: 42n } },
 } as const;
 describe("native typed token events", () => {
+  it("follows a single cursor across mixed transfer pages", async () => {
+    const signature = toHex0x(
+      thruput_token_if.v0_1.events.TransferEvent.signature,
+    );
+    const transfer = {
+      ...raw,
+      sequenceNumber: 8,
+      event: {
+        ...raw.event,
+        topics: [signature, ...raw.event.topics.slice(1)],
+      },
+    };
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce({ ...page, events: [raw, transfer] })
+      .mockResolvedValueOnce({
+        ...page,
+        events: [
+          { ...transfer, sequenceNumber: 9 },
+          { ...raw, sequenceNumber: 10 },
+        ],
+        nextCursor: null,
+      });
+    const client = await testRpc({ request });
+    const input = {
+      event: tokenTransferEvent,
+      addresses: [token],
+      topics: query.topics,
+      limit: 2,
+    };
+    const first = await getContractEvents(client, {
+      ...input,
+      start: query.start,
+    });
+    expect(first.nextCursor).toBe("0x01");
+    const last = await getContractEvents(client, {
+      ...input,
+      cursor: first.nextCursor!,
+    });
+    expect(last.nextCursor).toBeNull();
+    expect(
+      [first, last].map((p) => p.events.map((e) => e.sequenceNumber)),
+    ).toEqual([
+      [7, 8],
+      [9, 10],
+    ]);
+    const filters = [
+      {
+        addresses: [toBase58(token)],
+        topics: {
+          topic0: [toHex0x(event.signature), signature],
+          topic2: [toHex0x(recipient)],
+        },
+      },
+    ];
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(request.mock.calls[0]![1].filters).toEqual(filters);
+    expect(request.mock.calls[1]![1]).toEqual({
+      filters,
+      limit: 2,
+      cursor: "0x01",
+    });
+  });
+
   it("queries incoming transfers with address/topic conversion and retains identity", async () => {
     const request = vi.fn().mockResolvedValue(page),
       client = await testRpc({ request });
