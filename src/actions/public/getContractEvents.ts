@@ -4,6 +4,10 @@ import type {
   DecodedContractEvent,
 } from "../../contract/event.js";
 import { contractDecodeFailed } from "../../contract/errors.js";
+import {
+  isThruputError,
+  type ThruputError,
+} from "../../errors/thruputError.js";
 import type { TransportRequestOptions } from "../../transport/types.js";
 import type {
   EmittedEvent,
@@ -25,6 +29,11 @@ export type ContractEventQuery<
     : never
   : never) &
   ContractEventFilterInput<NoInfer<TFilter>> & {
+    /** Handle a malformed event and continue decoding the page. By default the read fails. */
+    onDecodeError?: (
+      error: ThruputError<"contractDecodeFailed">,
+      entry: IdentifiedEvent,
+    ) => void;
     event: Pick<
       ContractEvent<TName, TTopics, TFields, TFilter>,
       "filter" | "decode"
@@ -53,7 +62,7 @@ export type ContractEventPage<TName extends string, TTopics, TFields> = Omit<
  *
  * No additional pages are fetched. Pass the returned cursor into the next call
  * with the same filters. Malformed events and unexpected signatures throw
- * code `contractDecodeFailed` rather than silently disappearing from the page.
+ * code `contractDecodeFailed` unless the caller handles them with `onDecodeError`.
  *
  * @example
  * ```ts
@@ -77,7 +86,7 @@ export async function getContractEvents<
   options?: TransportRequestOptions,
 ): Promise<ContractEventPage<TName, TTopics, TFields>> {
   options?.signal?.throwIfAborted();
-  const { event, addresses, topics, ...pageQuery } = query;
+  const { event, addresses, topics, onDecodeError, ...pageQuery } = query;
   const page = await client.getEvents(
     {
       ...pageQuery,
@@ -85,16 +94,22 @@ export async function getContractEvents<
     },
     options,
   );
-  return {
-    ...page,
-    events: page.events.map(({ event: raw, ...identity }) => {
+  const events: IdentifiedContractEvent<TName, TTopics, TFields>[] = [];
+  for (const entry of page.events) {
+    const { event: raw, ...identity } = entry;
+    try {
       const decoded = event.decode(raw);
       if (decoded === null) {
         throw contractDecodeFailed(
           "Event query returned an unexpected event signature",
         );
       }
-      return { ...decoded, ...identity, address: raw.address };
-    }),
-  };
+      events.push({ ...decoded, ...identity, address: raw.address });
+    } catch (error) {
+      if (!onDecodeError || !isThruputError(error, "contractDecodeFailed"))
+        throw error;
+      onDecodeError(error, entry);
+    }
+  }
+  return { ...page, events };
 }

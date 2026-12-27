@@ -39,6 +39,41 @@ const query = {
   start: { order: "ascending", anchor: { kind: "atHeight", blockHeight: 42n } },
 } as const;
 describe("native typed token events", () => {
+  it("reports a malformed transfer without losing adjacent events or the cursor", async () => {
+    const amount = new CxsWriter();
+    amount.writeInt128(-1n);
+    const bad = {
+      ...raw,
+      sequenceNumber: 8,
+      event: {
+        ...raw.event,
+        topics: [
+          toHex0x(thruput_token_if.v0_1.events.TransferEvent.signature),
+          ...raw.event.topics.slice(1),
+        ],
+        data: toHex0x(amount.finish()),
+      },
+    };
+    const request = vi.fn().mockResolvedValue({
+      ...page,
+      events: [raw, bad, { ...raw, sequenceNumber: 9 }],
+    });
+    const client = await testRpc({ request });
+    const input = { ...query, addresses: [token], event: tokenTransferEvent };
+    await expect(getContractEvents(client, input)).rejects.toMatchObject({
+      code: "contractDecodeFailed",
+    });
+    const onDecodeError = vi.fn();
+    const result = await getContractEvents(client, { ...input, onDecodeError });
+    expect(result.events.map((entry) => entry.sequenceNumber)).toEqual([7, 9]);
+    expect(result.nextCursor).toBe("0x01");
+    expect(onDecodeError).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ code: "contractDecodeFailed" }),
+      expect.objectContaining({ sequenceNumber: 8, transactionHash: hash }),
+    );
+    expect(request.mock.calls[1]![1]).not.toHaveProperty("onDecodeError");
+  });
+
   it("follows a single cursor across mixed transfer pages", async () => {
     const signature = toHex0x(
       thruput_token_if.v0_1.events.TransferEvent.signature,
