@@ -31,7 +31,9 @@ Packages, remove that override from your `.npmrc`.
 
 ## Usage
 
-This checkout pins RPC wire format **14.10.0** and accepts 14.x endpoints.
+The SDK uses the **14.10.0** RPC catalog and accepts 14.x endpoints.
+Generated event filters accept up to five `oneOf` values per topic, the limit
+in wire format 14.12.0.
 On nodes that advertise `getTransaction`, use `client.getTransaction({ transactionHash })`
 to read the receipt and retained input in one request. The client checks the
 input bytes against the requested hash. For a decoded transaction, use

@@ -337,9 +337,9 @@ describe("contract event filters", () => {
     expect(() =>
       descriptor.filter({
         addresses: [emitterA],
-        topics: { id: { oneOf: Array(17).fill(id) } },
+        topics: { id: { oneOf: Array(6).fill(id) } },
       }),
-    ).toThrow('topic "id" oneOf supports at most 16 values');
+    ).toThrow('topic "id" oneOf supports at most 5 values');
     expect(() =>
       descriptor.filter({
         addresses: [emitterA],
