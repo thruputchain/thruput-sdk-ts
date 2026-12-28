@@ -79,7 +79,7 @@ export function createContractEventDecoder(
 }
 
 const maxFilterContractAddresses = 5;
-const maxFilterTopicValues = 16;
+const maxFilterTopicValues = 5;
 
 type ScalarTopicRepresentation = Exclude<
   ContractEventTopicMetadata["representation"],
